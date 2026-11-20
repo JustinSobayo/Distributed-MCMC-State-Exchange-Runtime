@@ -31,7 +31,8 @@ Still to do after dual-cold r600 lands:
 2. Metrics per adjacent pair (`a_swap_by_edge` in summary), cold round-trips vs 4-cold baseline.
 3. Success = connected ladder + cold mixing better than equal-resource N-cold — not raw headline `a_swap`.
 
-Literature anchors: Kone & Kofke / Atchadé (~0.23 neighbor swaps); Vousden–Farr–Mandel (uniform neighbor acceptance / adaptive spacing).
+Literature anchors: Kone & Kofke / Atchadé (~0.23 neighbor swaps); Vousden–Farr–Mandel (uniform neighbor acceptance / adaptive spacing).  
+Full write-up: `pt_temperature_ladder_literature.md`.
 
 ## Phase B — GPU scale-up (engineering)
 
