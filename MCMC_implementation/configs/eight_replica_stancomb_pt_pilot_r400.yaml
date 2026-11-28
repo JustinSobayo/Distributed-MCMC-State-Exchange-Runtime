@@ -1,0 +1,35 @@
+# Cheap ladder-health pilot for eight_replica_stancomb_pt.yaml (same T, 400 rounds).
+# Gate before r2000: mid-ladder a_swap_by_edge roughly in [0.10, 0.35]; no early freeze.
+experiment:
+  name: eight_replica_stancomb_pt_pilot
+  seed: 20251019
+  rng_seed: 20251019
+  rf_seed: 20251020
+  coordinator_seed: 20251118
+science:
+  problem: stancomb
+  backend: cpu
+  config: null
+  data_dir: MCMC_implementation/data
+  sigma_mc: 3.0
+  rows: 24
+  cols: 24
+  resolution: 500.0
+sampling:
+  replicas: 8
+  temperatures: [1.0, 1.0264, 1.0535, 1.0813, 1.1098, 1.1391, 1.1691, 1.20]
+  batch_n_iterations: 101
+  rounds: 400
+  warmup_rounds: 0
+exchange:
+  enabled: true
+  pairing: neighbor_odd_even
+logging:
+  terminal: true
+  log_every_rounds: 20
+runtime:
+  coordinator_host: 127.0.0.1
+  coordinator_port: 0
+  round_timeout_seconds: 3600
+  register_timeout_seconds: 7200
+  output_dir: results/eight_replica_stancomb_pt_r400_T1.20

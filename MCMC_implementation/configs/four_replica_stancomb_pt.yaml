@@ -1,6 +1,8 @@
-# 4-replica Stancomb PT: denser cold-end spacing (inspired by working 2-replica ΔT=0.01).
+# 4-replica Stancomb PT — HISTORICAL CONTROL (mixing restored; energy tie vs 4-cold).
 # Failed: [1.0, 1.05, 1.15, 1.35] → a_swap≈0.008, ladder froze ~r350.
-# Incomplete: [1.0, 1.02, 1.05, 1.10] (killed mid-run).
+# Working mix: [1.0, 1.01, 1.025, 1.05] → a_swap≈0.165 (mid edges ~0.20).
+# Next campaign (presentation): six_/eight_replica_stancomb_*.yaml — see
+# docs/hipergator_literature_campaign.md and docs/pt_ladder_literature_memo.md.
 # Matched budget with four_replica_stancomb_baseline_cold.yaml.
 experiment:
   name: four_replica_stancomb_pt

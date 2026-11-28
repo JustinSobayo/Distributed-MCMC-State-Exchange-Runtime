@@ -1,5 +1,5 @@
-# 4-replica equal-resource control: four independent T=1 chains, exchange OFF.
-# Matched replicas/rounds/batch with four_replica_stancomb_pt.yaml (T1.05 ladder).
+# 4-replica equal-resource control (historical): four independent T=1 chains, exchange OFF.
+# Matched with four_replica_stancomb_pt.yaml (T1.05). Prefer six_/eight_replica_* for new runs.
 experiment:
   name: four_replica_stancomb_baseline_cold
   seed: 20251019

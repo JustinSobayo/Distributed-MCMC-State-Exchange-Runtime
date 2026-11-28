@@ -1,0 +1,37 @@
+# 6-replica Stancomb PT — literature geometric ladder (Kone–Kofke ~20% swaps).
+# T_i = 1.0 * (1.12)^(i/5)  → first T_max step beyond the proven 4×T1.05 mix band.
+# Matched budget: six_replica_stancomb_baseline_cold.yaml
+# Primary role: intermediate scale-out before 8-replica presentation run.
+experiment:
+  name: six_replica_stancomb_pt
+  seed: 20251019
+  rng_seed: 20251019
+  rf_seed: 20251020
+  coordinator_seed: 20251118
+science:
+  problem: stancomb
+  backend: cpu
+  config: null
+  data_dir: MCMC_implementation/data
+  sigma_mc: 3.0
+  rows: 24
+  cols: 24
+  resolution: 500.0
+sampling:
+  replicas: 6
+  temperatures: [1.0, 1.0229, 1.0464, 1.0704, 1.0949, 1.12]
+  batch_n_iterations: 101   # Niya run(n) → n-1 = 100 proposals per round
+  rounds: 2000
+  warmup_rounds: 0
+exchange:
+  enabled: true
+  pairing: neighbor_odd_even
+logging:
+  terminal: true
+  log_every_rounds: 20
+runtime:
+  coordinator_host: 127.0.0.1
+  coordinator_port: 0
+  round_timeout_seconds: 3600
+  register_timeout_seconds: 7200
+  output_dir: results/six_replica_stancomb_pt_r2000_T1.12
