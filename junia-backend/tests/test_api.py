@@ -74,3 +74,4 @@ class APITests(unittest.TestCase):
     def test_invalid_id_rejected(self):
         response = self.client.get("/preparations/not-a-uuid")
         self.assertEqual(response.status_code, 422)
+

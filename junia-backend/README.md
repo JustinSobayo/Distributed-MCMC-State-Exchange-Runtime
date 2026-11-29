@@ -93,3 +93,35 @@ Install test dependencies and run all tests:
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
+
+
+
+## Experiment configuration
+
+POST /experiments saves a configuration linked to a completed preparation.
+GET /experiments/{id} retrieves it using the returned experiment ID.
+
+Required fields:
+- preparation_id: existing preparation UUID
+- name: experiment name
+- method: sgs or mcmc
+- random_seed: integer from 0 to 4294967295
+- parameters: settings matching the selected method
+
+SGS parameters:
+- radius: positive search radius in source-grid meters
+- num_points: positive integer neighbor count
+- variogram: major_range, minor_range, azimuth, sill, nugget, vtype
+- Matérn variograms additionally require positive smoothness s
+
+MCMC parameters:
+- n_iterations: integer >= 2, matching the current Python adapter
+- Each adapter batch performs n_iterations - 1 proposals.
+- Compatibility with Justin's C++ runtime remains pending.
+
+Configurations have status "configured" and execution_supported=false.
+Saving a configuration does not execute a simulation.
+Scientific metadata remains provisional.
+Example/test parameters are not calibrated research settings.
+
+Records are stored in generated/experiments/{id}/configuration.json.

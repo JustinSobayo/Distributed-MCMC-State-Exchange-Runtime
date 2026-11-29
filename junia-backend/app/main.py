@@ -8,6 +8,9 @@ from app.services import get_preparation
 from uuid import UUID
 from fastapi.responses import FileResponse
 from app.services import get_preparation_output
+from app.experiment_schemas import ExperimentRequest
+from app.experiment_services import create_experiment
+from app.experiment_services import get_experiment
 
 app = FastAPI(title="Antarctic Data Preparation Platform")
 
@@ -82,5 +85,34 @@ def download_preparation(preparation_id: UUID):
         media_type="application/x-netcdf",
         filename=f"stancomb-wills-{preparation_id}.nc",
     )
+
+@app.post("/experiments", status_code=201)
+def configure_experiment(request: ExperimentRequest):
+    try:
+        return create_experiment(request)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Preparation not found",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
+    
+
+@app.get("/experiments/{experiment_id}")
+def experiment_details(experiment_id: UUID):
+    try:
+        return get_experiment(experiment_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Experiment not found",
+        ) from exc
+
+
+
 
 

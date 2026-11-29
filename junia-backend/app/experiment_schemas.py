@@ -1,0 +1,56 @@
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+class VariogramParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    major_range: float = Field(gt=0, allow_inf_nan=False)
+    minor_range: float = Field(gt=0, allow_inf_nan=False)
+    azimuth: float = Field(ge=0, lt=360, allow_inf_nan=False)
+    sill: float = Field(gt=0, allow_inf_nan=False)
+    nugget: float = Field(ge=0, allow_inf_nan=False)
+    vtype: Literal["exponential", "gaussian", "spherical", "matern"]
+    s: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_smoothness(self):
+        if self.vtype == "matern" and self.s is None:
+            raise ValueError("Matérn requires smoothness parameter 's'")
+        if self.vtype != "matern" and self.s is not None:
+            raise ValueError("'s' applies only to Matérn")
+        return self
+
+class SGSParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    radius: float = Field(gt=0, allow_inf_nan=False)
+    num_points: int = Field(strict=True, ge=1)
+    variogram: VariogramParameters
+
+
+class MCMCParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    n_iterations: int = Field(strict=True, ge=2)
+
+
+class ExperimentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    preparation_id: UUID
+    method: Literal["sgs", "mcmc"]
+    random_seed: int = Field(strict=True, ge=0, le=4294967295)
+    name: str = Field(min_length=1, max_length=100)
+
+    parameters: SGSParameters | MCMCParameters
+
+    @model_validator(mode="after")
+    def validate_method_parameters(self):
+        expected = SGSParameters if self.method == "sgs" else MCMCParameters
+        if not isinstance(self.parameters, expected):
+            raise ValueError(
+                f"Parameters do not match method '{self.method}'"
+            )
+        return self
