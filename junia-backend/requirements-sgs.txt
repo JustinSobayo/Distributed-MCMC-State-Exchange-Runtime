@@ -1,0 +1,9 @@
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.12.0
+xarray==2024.1.0
+scikit-learn==1.7.1
+scikit-gstat==1.0.21
+numba==0.59.1
+matplotlib==3.10.1
+tqdm==4.67.1
