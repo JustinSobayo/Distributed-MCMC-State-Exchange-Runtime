@@ -42,6 +42,19 @@ def build_runtime_config(experiment, template, data_dir, output_dir):
 
 
 
+def build_pt_config(experiment, template, data_dir, output_dir):
+    config = deepcopy(template)
+    p = experiment["parameters"]
+    seed = experiment["random_seed"]
+    config["experiment"].update(name=experiment["name"], seed=seed, rng_seed=seed, rf_seed=seed+1, coordinator_seed=seed)
+    config["science"].update(problem="stancomb", backend="cpu", data_dir=str(data_dir))
+    config["sampling"].update(replicas=len(p["temperatures"]), temperatures=p["temperatures"], batch_n_iterations=p["n_iterations"], rounds=p["rounds"], warmup_rounds=0)
+    config["exchange"].update(enabled=True, pairing="two_replica" if len(p["temperatures"]) == 2 else "neighbor_odd_even")
+    config["logging"].update(terminal=True, log_every_rounds=1)
+    config["runtime"].update(output_dir=str(output_dir), coordinator_host="127.0.0.1", coordinator_port=0, register_timeout_seconds=300, round_timeout_seconds=300)
+    return config
+
+
 def verify_prepared_input(prepared_file, runtime_dir):
     data_dir = Path(runtime_dir) / "MCMC_implementation" / "data"
     csv_file = data_dir / "StancombWillsDataGridded.csv"
@@ -93,12 +106,12 @@ def execute_mcmc(experiment_id):
     runtime_dir = Path(os.environ.get("MCMC_RUNTIME_DIR", "/runtime"))
     prepared = get_preparation_output(experiment["preparation_id"])
     data_dir = runtime_dir / "MCMC_implementation/data"
-    if experiment["method"] == "mcmc":
+    if experiment["method"] in {"mcmc", "pt"}:
         data_dir = verify_prepared_input(prepared, runtime_dir)
 
     template_path = (
         runtime_dir / "MCMC_implementation" / "configs"
-        / "single_chain_stancomb_crf_baseline.yaml"
+        / ("two_replica_stancomb_pt.yaml" if experiment["method"] == "pt" else "single_chain_stancomb_crf_baseline.yaml")
     )
     template = yaml.safe_load(template_path.read_text(encoding="utf-8"))
 
@@ -107,6 +120,8 @@ def execute_mcmc(experiment_id):
     folder.mkdir(parents=True, exist_ok=False)
 
     config = build_runtime_config(experiment, template, data_dir, folder) if experiment["method"] == "mcmc" else {}
+    if experiment["method"] == "pt":
+        config = build_pt_config(experiment, template, data_dir, folder)
     config_path = folder / "runtime.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
 
@@ -118,7 +133,7 @@ def execute_mcmc(experiment_id):
         "run_id": run_id,
         "experiment_id": str(experiment_id),
         "status": "running",
-        "runtime_type": "single_chain_python_mcmc" if experiment["method"] == "mcmc" else "sgs",
+        "runtime_type": "single_chain_python_mcmc" if experiment["method"] == "mcmc" else ("python_parallel_tempering" if experiment["method"] == "pt" else "sgs"),
         "scientific_metadata_status": "provisional",
         "initial_bed_sha256": hashlib.sha256(
             (data_dir / "sgs_bed.txt").read_bytes()
@@ -128,11 +143,18 @@ def execute_mcmc(experiment_id):
     (folder / "execution.json").write_text(json.dumps(result, indent=2))
     try:
         with (folder / "runtime.log").open("w", encoding="utf-8") as log:
-            completed = subprocess.run(
-                command, cwd=runtime_dir,
-                stdout=log, stderr=subprocess.STDOUT,
-                timeout=600, check=False,
-            )
+            with subprocess.Popen(command, cwd=runtime_dir, stdout=log, stderr=subprocess.STDOUT, start_new_session=(os.name != "nt")) as process:
+                try:
+                    code = process.wait(timeout=600)
+                except subprocess.TimeoutExpired:
+                    if os.name != "nt":
+                        import signal
+                        os.killpg(process.pid, signal.SIGKILL)
+                    else:
+                        process.kill()
+                    process.wait()
+                    raise
+            completed = subprocess.CompletedProcess(command, code)
         result["return_code"] = completed.returncode
 
         summary_file = folder / "summary.json"
@@ -171,7 +193,7 @@ def get_mcmc_run(experiment_id, run_id):
 
 
 
-ARTIFACTS = {"result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml"}
+ARTIFACTS = {"result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml", "round_metrics.csv", "round_metrics.json", "resolved_launch_config.yaml"}
 
 
 def run_artifact(experiment_id, run_id, filename):

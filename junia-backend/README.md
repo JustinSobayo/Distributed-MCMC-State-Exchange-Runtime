@@ -185,3 +185,25 @@ A process terminated externally can leave a `running` record: inspect logs and
 create a new run; automatic recovery/cancellation and a durable job queue are not
 implemented. Use on a trusted local workstation; authentication and multi-user
 resource scheduling are outside this prototype.
+
+
+## Parallel Tempering integration
+
+The API now also accepts `method: "pt"` with parameters
+`{"n_iterations":3,"rounds":2,"temperatures":[1.0,1.01]}`.
+The ladder must start at 1 and strictly increase (2–8 replicas).
+The platform translates the experiment into Justin's existing YAML and invokes
+`run_two_replica_pt.py` unchanged, using separate worker processes and enabled
+temperature exchange. Full-grid input matching is required, as for single-chain
+MCMC. Timeout cleanup terminates the runtime process group inside Linux Docker.
+
+Downloads include `round_metrics.csv`, `round_metrics.json`, and
+`resolved_launch_config.yaml`. The existing PT launcher exports metrics, not
+final per-replica beds; the API marks `bed_export_available=false` for PT.
+This integration is local Python PT. No C++ implementation or SLURM submission
+is added or claimed. The earlier single-chain-only limitation above is superseded
+for local PT execution; cluster validation remains pending.
+
+Run `powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1`
+from this folder to rebuild and verify SGS, single-chain MCMC, and PT through
+HTTP. Existing SGS demo output is required to select the known small test region.

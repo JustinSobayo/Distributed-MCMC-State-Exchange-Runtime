@@ -93,6 +93,12 @@ if __name__ == "__main__":
     runtime = Path(os.environ.get("MCMC_RUNTIME_DIR", "/runtime"))
     if request["method"] == "mcmc":
         summary = mcmc(folder / "runtime.yaml", folder, runtime)
+    elif request["method"] == "pt":
+        import subprocess
+        subprocess.run([sys.executable, "-u", str(runtime / "MCMC_implementation/scripts/run_two_replica_pt.py"), "--config", str(folder / "runtime.yaml")], cwd=runtime, check=True)
+        summary = json.loads((folder / "summary.json").read_text())
+        # Existing PT launcher exports metrics, not per-replica final beds.
+        summary["bed_export_available"] = False
     else:
         summary = sgs(request, folder, runtime)
     import importlib.metadata

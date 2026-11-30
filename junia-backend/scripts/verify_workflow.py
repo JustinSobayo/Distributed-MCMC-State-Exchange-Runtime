@@ -53,5 +53,16 @@ for method, preparation, parameters in [
     assert request(path + "/artifacts/bed.pdf").startswith(b"%PDF")
     report[method] = {"experiment_id":experiment["id"],"run_id":run["run_id"],"shape":shape,"summary":run["summary"],"download_verified":True}
     print(f"PASS: {method} execution, status, NetCDF and figures", flush=True)
+experiment = request("/experiments", {"preparation_id":full["id"],"method":"pt","random_seed":20251019,"name":"PT API verification","parameters":{"n_iterations":3,"rounds":2,"temperatures":[1,1.01]}})
+run = request(f"/experiments/{experiment['id']}/run", {})
+assert run["status"] == "completed", run
+assert run["summary"]["replicas"] == 2
+assert run["summary"]["rounds"] == 2
+assert run["summary"]["swap_attempts"] == 2
+path = f"/experiments/{experiment['id']}/runs/{run['run_id']}"
+assert request(path)["status"] == "completed"
+assert request(path + "/artifacts/round_metrics.csv")
+report["pt"] = run
+print("PASS: PT API launch, two replicas, two exchange attempts and metric downloads", flush=True)
 Path("/backend/generated/workflow_verification.json").write_text(json.dumps(report, indent=2))
 print("PASS: full prototype workflow; scientific calibration remains provisional")
