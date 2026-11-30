@@ -1,170 +1,311 @@
 # Distributed MCMC State-Exchange Runtime
 
-Distributed parallel-tempering (PT) runtime for glacier bed / topography MCMC
-(Stancomb Wills via `gstatsMCMC`).
+Repository containing a **distributed parallel-tempering (PT) runtime** for mass-conserving subglacial topography MCMC. The scientific sampler is the bundled `gstatsMCMC` package derived from [**geostatisticalMCMC**](https://github.com/NiyaShao/geostatisticalMCMC). The Stancomb–Wills Glacier workflow and notebooks follow the same T1–T4 pattern as [**TopographyMCMC**](https://github.com/Bakari-K/TopographyMCMC). This repository adds a YAML-driven coordinator + replica workers (Python or C++ control plane), equal-resource baselines, and optional Apptainer packaging so researchers can enable temperature exchange **without rewriting** the geostatisticalMCMC chain loop.
 
-- **UI:** YAML configs + CLI (no GUI)
-- **Network:** coordinator **listens**; workers **dial out** over TCP (length-prefixed JSON)
-- **Author:** Justin Sobayo
+## Table of Contents
 
-C++ control-plane work is tracked separately — see
-[`docs/cpp_state_communication_implementation_plan.md`](docs/cpp_state_communication_implementation_plan.md).
+- [Overview](#overview)
+- [Background](#background)
+- [Methodology](#methodology)
+- [Usage Guide](#usage-guide)
+- [Repository Structure](#repository-structure)
+- [Results](#results)
+- [Data](#data)
+- [References](#references)
+- [Contributors](#contributors)
 
 ---
 
-## Fast local setup (clone → smoke)
+## Overview
+
+Subglacial bed inference with geostatisticalMCMC is expensive and multimodal. Parallel tempering can improve mixing when the temperature ladder is healthy, but only under **equal-resource** controls and with a runtime that can run many replicas safely.
+
+This project provides:
+
+- A **YAML interface** for PT knobs (ladder, rounds, exchange on/off, bed dumps, output paths)
+- A **`glacier_crf` science profile** so any glacier that follows the TopographyMCMC / T3 large-scale data contract can point `science.data_dir` at its folder
+- Bundled science under `MCMC_implementation/gstatsMCMC` with a small Metropolis **temperature** hook required for PT (`T=1` preserves the original cold accept rule)
+- Coordinator **listens** / workers **dial out** over length-prefixed JSON (HiPerGator-friendly)
+
+---
+
+## Background
+
+The primary case study is the **Stancomb–Wills Glacier** (Eastern Antarctica), matching TopographyMCMC. The large-scale chain (`chain_crf`) randomly perturbs topography under a mass-conservation loss; the small-scale chain (`chain_sgs`) is part of the geostatisticalMCMC / TopographyMCMC notebook pipeline but is **not** the PT adapter path yet.
+
+The MCMC method is described in:
+
+Shao, N., MacKie, E., Field, M., & McCormack, F. (2025). *A Markov chain Monte Carlo approach for geostatistically simulating mass-conserving subglacial topography.* https://doi.org/10.31223/x5sb2r
+
+Upstream science repository: https://github.com/NiyaShao/geostatisticalMCMC  
+
+Notebook-oriented Stancomb packaging: https://github.com/Bakari-K/TopographyMCMC
+
+Neighbor swap-acceptance targets for PT ladder design are typically ~20–40% (Kone & Kofke; Atchadé; Vousden, Farr & Mandel). See [References](#references).
+
+---
+
+## Methodology
+
+1. **Science setup (notebooks / geostatisticalMCMC)** — Load and grid inputs (T1), SGS init bed (T2), configure large-scale CRF (T3). Record variogram, `sigma_mc`, and RandField settings.
+2. **Export artifacts** — Gridded CSV + init bed (+ `science_profile.yaml`) into a data directory.
+3. **PT YAML** — Choose `science.problem`, point at `data_dir` / profile, set temperatures and `exchange.enabled`.
+4. **Launch** — `run_two_replica_pt.py` starts one coordinator and N worker processes. Each worker owns a local chain; the coordinator only exchanges **temperatures** (beds stay local).
+5. **Diagnostics** — `a_swap`, per-edge rates, cold-label mobility, energy traces; optional final `beds/cold_bed.npy`.
+
+**Important:** The live import path is `MCMC_implementation/gstatsMCMC` (tempered `run(..., temperature=1.0)`). Do not replace it with an unmodified upstream copy that lacks the `temperature` argument — the adapter will fail at startup. At `T=1`, acceptance matches the classic untempered Metropolis rule.
+
+---
+
+## Usage Guide
+
+### Environment
 
 ```bash
 git clone https://github.com/JustinSobayo/Distributed-MCMC-State-Exchange-Runtime.git
 cd Distributed-MCMC-State-Exchange-Runtime
+
+conda env create -f MCMC_implementation/environment.yml
+conda activate gstatsMCMC
+export PYTHONPATH="$PWD/MCMC_implementation"
 ```
 
-### Linux / macOS
+Fast smoke (Linux/macOS / Windows):
 
 ```bash
 bash scripts/setup_local.sh
+# PowerShell: scripts\setup_local.ps1
 ```
 
-### Windows (PowerShell)
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup_local.ps1
-```
-
-These scripts create the `gstatsMCMC` conda env (from
-`MCMC_implementation/environment.yml`) when conda is available, otherwise pip-install
-from `requirements.txt`, then run a **tiny synthetic 2-replica PT smoke** (5 rounds).
-
-### Manual local setup
+### Quick synthetic smoke (no glacier data)
 
 ```bash
-conda env create -f MCMC_implementation/environment.yml
-conda activate gstatsMCMC
-
-# required so `workers` / `adapters` import
-export PYTHONPATH="$PWD/MCMC_implementation"          # bash
-# Windows PowerShell:
-#   $env:PYTHONPATH = "$PWD\MCMC_implementation"
-
 python MCMC_implementation/scripts/run_two_replica_pt.py \
   --config MCMC_implementation/configs/two_replica_pt_synthetic.yaml
 ```
 
----
+### Stancomb (frozen T3 builder)
 
-## How to use (local)
-
-1. Pick or edit a YAML under `MCMC_implementation/configs/`.
-2. From the **repo root**, with `PYTHONPATH` set and the env active:
+Requires `StancombWillsDataGridded.csv` and `sgs_bed.txt` under `science.data_dir` (same contract as TopographyMCMC `data/`).
 
 ```bash
-# synthetic / laptop-friendly
 python MCMC_implementation/scripts/run_two_replica_pt.py \
-  --config MCMC_implementation/configs/two_replica_baseline_cold.yaml
-
-python MCMC_implementation/scripts/run_two_replica_pt.py \
-  --config MCMC_implementation/configs/two_replica_pt_synthetic.yaml
+  --config MCMC_implementation/configs/four_replica_stancomb_pt.yaml
 ```
 
-Stancomb configs need data under `MCMC_implementation/data` (or paths set in YAML).
-Prefer **synthetic** on a laptop; use Stancomb on HiPerGator.
+Matched no-PT baseline: use a config with `exchange.enabled: false` and all temperatures `1.0` (see `four_replica_stancomb_baseline_cold.yaml`).
 
-### Useful YAML knobs
+### Any glacier / your own geostatisticalMCMC experiment (`glacier_crf`)
 
-| Field | Controls |
-|-------|----------|
-| `sampling.replicas` | Number of worker processes |
-| `sampling.temperatures` | Temperature ladder |
-| `sampling.rounds` / `batch_n_iterations` | Compute budget |
-| `exchange.enabled` / `pairing` | Temperature exchange on/off; `neighbor_odd_even` |
-| `runtime.coordinator_host` / `coordinator_port` | Listen address (`port: 0` = ephemeral) |
-| `runtime.output_dir` | Results directory (`results/` is gitignored) |
+This is the path for researchers who already use TopographyMCMC-style notebooks or geostatisticalMCMC to set up **their** study area.
 
----
+1. In notebooks (T1→T2→T3 style), produce:
+   - a **gridded CSV** (one row per cell; columns listed below)
+   - an **initial bed** text array matching the grid
+   - notebook values for variogram, `sigma_mc`, RandField / region settings
+2. Put CSV + bed in a folder, e.g. `MCMC_implementation/data/my_glacier/`.
+3. Copy and edit the science profile:
 
-## How to use (HPC / HiPerGator + Slurm)
+```bash
+cp MCMC_implementation/configs/profiles/science_profile_template.yaml \
+   MCMC_implementation/data/my_glacier/science_profile.yaml
+```
 
-Do **not** run long Stancomb campaigns on a login node.
+4. Copy and edit the PT run YAML:
 
-### Interactive compute session
+```bash
+cp MCMC_implementation/configs/glacier_crf_pt_template.yaml \
+   MCMC_implementation/configs/my_glacier_pt.yaml
+```
+
+Set at least:
+
+```yaml
+science:
+  problem: glacier_crf
+  data_dir: MCMC_implementation/data/my_glacier
+  config: MCMC_implementation/data/my_glacier/science_profile.yaml
+sampling:
+  temperatures: [1.0, 1.01, 1.025, 1.05]   # exactly one 1.0 when exchange is on
+exchange:
+  enabled: true                            # false + all T=1 → matched multi-cold
+logging:
+  save_beds: true
+runtime:
+  output_dir: results/my_glacier_pt
+```
+
+Every knob is commented in the templates. Full schema notes: [`docs/glacier_science_profile.md`](docs/glacier_science_profile.md).
+
+5. Launch:
+
+```bash
+python MCMC_implementation/scripts/run_two_replica_pt.py \
+  --config MCMC_implementation/configs/my_glacier_pt.yaml
+```
+
+**CSV columns required** (same spirit as TopographyMCMC `StancombWillsDataGridded.csv`):  
+`x`, `y`, `bed`, `dhdt`, `smb`, `velx`, `vely`, `bedmap_mask`, `bedmap_surf`, `bedmap_bed`, `highvel_mask`, `bedmachine_thickness`.  
+Cell spacing must match `grid.resolution` in the science profile.
+
+Example Stancomb profile for comparing `glacier_crf` vs the frozen `stancomb` builder:  
+`MCMC_implementation/configs/profiles/stancomb_t3.yaml`.
+
+### Useful YAML knobs (PT run file)
+
+| Field | Meaning |
+|-------|---------|
+| `science.problem` | `synthetic` \| `stancomb` \| `glacier_crf` |
+| `science.data_dir` | Folder with gridded CSV + init bed |
+| `science.config` | Science profile path (**required** for `glacier_crf`; must be `null` for `stancomb`/`synthetic`) |
+| `sampling.replicas` / `temperatures` | Ladder (length must match; one `1.0` if PT on) |
+| `sampling.rounds` / `batch_n_iterations` | Budget (`run(n)` → `n-1` proposals per round) |
+| `exchange.enabled` | PT on/off |
+| `logging.save_beds` | Write `output_dir/beds/cold_bed.npy` at end |
+| `runtime.output_dir` | Results directory |
+
+### Apptainer (optional)
+
+Build once on a compute node, then run YAML-only:
+
+```bash
+module load apptainer
+bash scripts/apptainer_build.sh
+bash scripts/apptainer_run_pt.sh MCMC_implementation/configs/glacier_crf_pt_template.yaml
+```
+
+Details: [`docs/apptainer.md`](docs/apptainer.md).
+
+### HiPerGator
+
+Do **not** run long Stancomb jobs on a login node.
 
 ```bash
 srun --account=gly4930 --qos=gly4930 -c 10 --mem=48gb -t 48:00:00 --pty bash -i
-
 cd /blue/gly4930/<user>/mcmc_runtime/Distributed-MCMC-State-Exchange-Runtime
-module load conda    # if needed
 conda activate /blue/gly4930/<user>/mcmc_runtime/envs/gstatsMCMC
-export PY="$(which python)"
 export PYTHONPATH="$PWD/MCMC_implementation"
 
-# literature ladder pilot (6×/8× r400) — good first run
-STAGE=pilot bash MCMC_implementation/scripts/run_stancomb_literature_campaign.sh
+python MCMC_implementation/scripts/run_two_replica_pt.py \
+  --config MCMC_implementation/configs/four_replica_stancomb_pt.yaml
 ```
 
-### Batch submit (survives laptop disconnect)
+Literature ladder campaign: `slurm/stancomb_literature_campaign.sh` / `STAGE=pilot`.
 
-From the **repo root on the login node** (after `git pull`):
-
-```bash
-mkdir -p /blue/gly4930/<user>/mcmc_runtime/campaign_logs
-
-sbatch --export=ALL,STAGE=pilot,PY=/blue/gly4930/<user>/mcmc_runtime/envs/gstatsMCMC/bin/python \
-  slurm/stancomb_literature_campaign.sh
-```
-
-`STAGE` options: `pilot` | `production` | `six_prod` | `all`  
-Slurm script: `slurm/stancomb_literature_campaign.sh` (10 CPUs, 48G, 48h by default).
-
-Check progress:
-
-```bash
-squeue -u $USER
-tail -f /blue/gly4930/<user>/mcmc_runtime/campaign_logs/stancomb_lit_pt-*.out
-```
-
-### Plot results (laptop or compute)
+### Plotting
 
 ```bash
 python MCMC_implementation/scripts/plot_four_replica_stancomb.py \
-  --baseline-dir benchmarks/<baseline_run> \
-  --pt-dir benchmarks/<pt_run> \
-  --output-dir figures/<stem> \
-  --stem <stem> \
-  --burnin-round 80    # use ~80 for r400 pilots; ~400 for r2000
+  --baseline-dir results/<baseline> --pt-dir results/<pt> \
+  --output-dir figures/<stem> --stem <stem> --burnin-round 400
+
+python MCMC_implementation/scripts/plot_pt_cold_beds.py \
+  --dead-dir results/four_replica_stancomb_pt_r2000_T1.35 \
+  --dense-dir results/four_replica_stancomb_pt_r2000_T1.05 \
+  --outfile assets/poster/pt_cold_beds_dead_vs_dense.png
+```
+
+### C++ coordinator (default)
+
+Build once on Linux / HiPerGator, then launch configs normally (launcher defaults to `--coordinator cpp`):
+
+```bash
+cmake -S cpp_runtime -B cpp_runtime/build -DCMAKE_BUILD_TYPE=Release
+cmake --build cpp_runtime/build -j
+
+python MCMC_implementation/scripts/run_two_replica_pt.py \
+  --config MCMC_implementation/configs/two_replica_pt_synthetic.yaml
+```
+
+Use `--coordinator python` only for debugging. Descent / diversity campaign YAMLs use `logging.save_beds_every_rounds` (C++ `--save-beds-every-rounds`).
+
+---
+
+## Repository Structure
+
+```text
+Distributed-MCMC-State-Exchange-Runtime/
+├── README.md
+├── requirements.txt
+├── MCMC_implementation/
+│   ├── environment.yml
+│   ├── adapters/              # Topography adapter, glacier_crf, science_profile, Stancomb builder
+│   ├── workers/               # replica_worker, pt_coordinator, protocol
+│   ├── configs/               # PT YAMLs + profiles/ (science_profile_template, stancomb_t3)
+│   ├── scripts/               # launcher, plotters, campaigns
+│   ├── gstatsMCMC/            # Live tempered science package (derived from geostatisticalMCMC)
+│   ├── geostatisticalMCMC/    # Reference upstream tree (not the live import)
+│   ├── notebooks/             # T1–T4 style notebooks (TopographyMCMC lineage)
+│   ├── data/                  # Gridded CSV, sgs beds, chain products
+│   └── figures/               # Bakari-style science figures when present
+├── containers/                # Apptainer definition (mcmc_pt.def)
+├── cpp_runtime/               # C++ PT coordinator
+├── scripts/                   # setup_local, apptainer_build / apptainer_run_pt
+├── slurm/                     # HiPerGator job scripts
+├── docs/                      # Plans, PT notes, glacier profile docs
+├── assets/poster/             # Poster figures (to be completed)
+├── figures/                   # Generated PT diagnostics
+├── benchmarks/                # Archived run metrics
+└── results/                   # Run outputs + beds/ (gitignored)
 ```
 
 ---
 
-## Poster figures
+## Results
 
-Compilation plan (what to paste where):  
-[`docs/poster_visualization_compilation_plan.md`](docs/poster_visualization_compilation_plan.md)
+Poster figures and campaign diagnostics are staged under `assets/poster/` and `figures/` as runs complete. A full poster write-up will be added when the poster is finished.
 
-Staged assets for the poster:
+Representative platform findings so far (Stancomb, equal-resource 4-replica r2000):
 
-```text
-assets/poster/
-  StancombWillsGlacierLocation.png   # study area (Bakari)
-  Topographies.png                   # BedMachine / chain baselines (Bakari)
-  MCMCDiagram.png                    # MCMC cartoon (Bakari)
-  pt_dead_ladder_T1.35.png           # low a_swap (~0.008)
-  pt_dense_ladder_T1.05.png          # higher a_swap (~0.165)
-  pt_swap_health_r600.png            # 2-rep swap health (~0.51)
-```
+- Sparse ladder `[1, 1.05, 1.15, 1.35]` → neighbor `a_swap ≈ 0.008` (exchange freezes)
+- Dense cold-end ladder `[1, 1.01, 1.025, 1.05]` → `a_swap ≈ 0.165` (mixing restored)
+- Final cold energy remains comparable to matched multi-cold — **no decisive energy win yet**; the runtime/ladder story is the primary result
 
-**Keep for center-bottom PT comparison:** `pt_dead_ladder_T1.35.png` + `pt_dense_ladder_T1.05.png`.
+Compilation notes: [`docs/poster_visualization_compilation_plan.md`](docs/poster_visualization_compilation_plan.md).
 
 ---
 
-## Layout
+## Data
 
-```text
-MCMC_implementation/   adapters, workers, configs, science copy, Bakari figures
-cpp_runtime/           C++ coordinator scaffold (see implementation plan)
-scripts/setup_local.*  one-shot local setup
-slurm/                 HiPerGator job scripts
-docs/                  plans + poster handoffs
-assets/poster/         figures staged for the poster
-figures/               generated run diagnostics (often gitignored)
-benchmarks/            archived run metrics (often gitignored)
-```
+Study-area products follow TopographyMCMC / geostatisticalMCMC conventions. Typical sources for Antarctic high-velocity zones:
+
+- MEaSUREs InSAR-Based Antarctica Ice Velocity Map (NSIDC-0484)
+- Surface mass balance (e.g. RACMO)
+- MEaSUREs ITS_LIVE elevation change (NSIDC-0782)
+- BedMachine (NSIDC-0756)
+- Bedmap radar / topography
+- MODIS Mosaic of Antarctica grounding-line related products (NSIDC-0730)
+
+Gridded CSV and SGS init beds are **inputs** you place under `science.data_dir`; they are not always shipped in git.
+
+---
+
+## References
+
+**Science**
+
+- Shao, N., MacKie, E., Field, M., & McCormack, F. (2025). A Markov chain Monte Carlo approach for geostatistically simulating mass-conserving subglacial topography. https://doi.org/10.31223/x5sb2r  
+- [geostatisticalMCMC](https://github.com/NiyaShao/geostatisticalMCMC)  
+- [TopographyMCMC](https://github.com/Bakari-K/TopographyMCMC) (Stancomb notebook packaging)
+
+**Parallel tempering / ladder design**
+
+- Vousden, W. D., Farr, W. M., & Mandel, I. (2016). Dynamic temperature selection for parallel tempering. https://arxiv.org/abs/1501.05823  
+- Syed, S., Bouchard-Côté, A., Deligiannidis, G., & Doucet, A. (2022). Non-reversible parallel tempering. https://arxiv.org/abs/1905.02939  
+- Neighbor swap-acceptance guidance ~20–40%: Kone & Kofke; Atchadé (see project PT notes in `docs/`)
+
+**Internal docs**
+
+- [`docs/glacier_science_profile.md`](docs/glacier_science_profile.md) — profile path + CSV contract  
+- [`docs/glacier_science_profile_and_niya_compat_plan.md`](docs/glacier_science_profile_and_niya_compat_plan.md) — compatibility / tempered science  
+- [`docs/pt_temperature_energy_investigation.md`](docs/pt_temperature_energy_investigation.md) — why `temperature` is in `run()`  
+- [`docs/apptainer.md`](docs/apptainer.md) — container build/run  
+- [`docs/cpp_runtime.md`](docs/cpp_runtime.md) — C++ coordinator  
+
+---
+
+## Contributors
+
+- Justin Sobayo  
+- Scientific method and `gstatsMCMC` lineage: [geostatisticalMCMC](https://github.com/NiyaShao/geostatisticalMCMC) (Shao et al., 2025)  
+- Stancomb notebook packaging and figures: [TopographyMCMC](https://github.com/Bakari-K/TopographyMCMC) (Bakari Kerr and collaborators)

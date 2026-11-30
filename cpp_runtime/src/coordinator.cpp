@@ -97,18 +97,61 @@ void save_json(const std::filesystem::path& path, const json& value) {
   if (!file) throw std::runtime_error("cannot write " + path.string());
   file << value.dump(2) << '\n';
 }
+
+std::string padded_round(int round) {
+  std::string s = std::to_string(round);
+  if (s.size() < 5) s.insert(0, 5 - s.size(), '0');
+  return s;
+}
+
+void dump_bed_snapshot(std::map<int, Worker>& workers, const Options& opt,
+                       const std::filesystem::path& output_dir, int round,
+                       Clock::time_point deadline) {
+  const auto snap_dir = output_dir / "beds" / "snapshots";
+  std::filesystem::create_directories(snap_dir);
+  const std::string tag = "r" + padded_round(round);
+  json entry = {{"round", round}, {"exchange_enabled", opt.exchange},
+                {"cold_worker", json(nullptr)}, {"paths", json::object()}};
+  int cold = -1;
+  for (int id = 0; id < opt.replicas; ++id) {
+    if (std::abs(workers.at(id).temperature - 1.0) < 1e-12) cold = id;
+  }
+  if (cold >= 0) entry["cold_worker"] = cold;
+
+  if (opt.exchange) {
+    if (cold < 0) return;
+    const auto path = snap_dir / (tag + "_cold_bed.npy");
+    const auto reply = command(workers.at(cold), {{"type", "SAVE_BED"}, {"path", path.string()}}, deadline);
+    entry["paths"]["cold"] = reply.value("bed_path", path.string());
+    entry["energy"] = reply.value("energy", json(nullptr));
+  } else {
+    for (int id = 0; id < opt.replicas; ++id) {
+      const auto path = snap_dir / (tag + "_replica_" + std::to_string(id) + "_bed.npy");
+      const auto reply = command(workers.at(id), {{"type", "SAVE_BED"}, {"path", path.string()}}, deadline);
+      entry["paths"][std::to_string(id)] = reply.value("bed_path", path.string());
+    }
+  }
+  std::ofstream index(snap_dir / "index.jsonl", std::ios::app);
+  if (!index) throw std::runtime_error("cannot append beds/snapshots/index.jsonl");
+  index << entry.dump() << '\n';
+}
 }  // namespace
 
 int run_coordinator(const Options& opt) {
   if (opt.replicas < 2 || opt.temperatures.size() != static_cast<std::size_t>(opt.replicas) ||
       opt.rounds < 1 || opt.batch_n < 2 || opt.register_timeout_seconds < 1 || opt.round_timeout_seconds < 1)
     throw std::invalid_argument("invalid replica count, temperature count, rounds, batch size, or timeout");
+  if (opt.save_beds_every_rounds < 0)
+    throw std::invalid_argument("save_beds_every_rounds must be >= 0");
   if (opt.pairing != "neighbor_odd_even" && opt.pairing != "two_replica") throw std::invalid_argument("unsupported pairing");
   if (opt.pairing == "two_replica" && opt.replicas != 2) throw std::invalid_argument("two_replica requires two workers");
   for (double t : opt.temperatures) if (!std::isfinite(t) || t <= 0) throw std::invalid_argument("temperatures must be finite and positive");
   if (opt.exchange && std::count(opt.temperatures.begin(), opt.temperatures.end(), 1.0) != 1)
     throw std::invalid_argument("PT mode requires exactly one temperature 1.0");
-  if (opt.problem != "synthetic" && opt.problem != "stancomb") throw std::invalid_argument("unsupported problem");
+  if (opt.problem != "synthetic" && opt.problem != "stancomb" && opt.problem != "glacier_crf") throw std::invalid_argument("unsupported problem");
+
+  const auto output_dir = std::filesystem::absolute(opt.output_dir);
+  std::filesystem::create_directories(output_dir);
 
   addrinfo hints{}; hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM; hints.ai_flags = AI_PASSIVE;
   addrinfo* raw = nullptr;
@@ -140,13 +183,18 @@ int run_coordinator(const Options& opt) {
     const double temp = finite_number(reg, "temperature");
     if (id < 0 || id >= opt.replicas || workers.count(id) || temp <= 0) throw std::runtime_error("invalid or duplicate replica id/temperature");
     json science = { {"problem", reg.value("problem", json(nullptr))}, {"bed_shape", reg.value("bed_shape", json(nullptr))},
-                     {"data_dir", reg.value("data_dir", json(nullptr))}, {"sigma_mc", reg.value("sigma_mc", json(nullptr))} };
+                     {"data_dir", reg.value("data_dir", json(nullptr))}, {"sigma_mc", reg.value("sigma_mc", json(nullptr))},
+                     {"profile_hash", reg.value("profile_hash", json(nullptr))} };
     if (!science["problem"].is_string() || science["problem"] != opt.problem || !science["bed_shape"].is_array() ||
         science["bed_shape"].size() != 2) throw std::runtime_error("invalid science fingerprint");
     for (const auto& axis : science["bed_shape"]) if (!axis.is_number_integer() || axis.get<int>() < 1) throw std::runtime_error("invalid bed shape");
     if (opt.problem == "stancomb" && (science["data_dir"] != opt.data_dir ||
         !science["sigma_mc"].is_number() || science["sigma_mc"].get<double>() != opt.sigma_mc))
       throw std::runtime_error("REGISTER science does not match configured Stancomb inputs");
+    if (opt.problem == "glacier_crf" && (science["data_dir"] != opt.data_dir ||
+        science["profile_hash"] != opt.profile_hash || !science["sigma_mc"].is_number() ||
+        science["sigma_mc"].get<double>() != opt.sigma_mc))
+      throw std::runtime_error("REGISTER science does not match configured glacier profile");
     if (!workers.empty() && science != workers.begin()->second.science) throw std::runtime_error("worker science fingerprints disagree");
     write_message(client.fd, {{"type", "REGISTER_ACK"}, {"ok", true}}, register_deadline);
     workers.emplace(id, Worker{std::move(client), temp, science});
@@ -214,9 +262,11 @@ int run_coordinator(const Options& opt) {
                    {"u", first.is_null() ? json(nullptr) : first["u"]}};
     records.push_back(record);
     std::cout << "round=" << round << " E=" << energies.dump() << " T=" << after.dump() << " swap=" << swapped << std::endl;
+    if (opt.save_beds && opt.save_beds_every_rounds > 0 &&
+        ((round + 1) % opt.save_beds_every_rounds) == 0) {
+      dump_bed_snapshot(workers, opt, output_dir, round, deadline);
+    }
   }
-  const auto output_dir = std::filesystem::absolute(opt.output_dir);
-  std::filesystem::create_directories(output_dir);
   json bed_manifest = nullptr;
   if (opt.save_beds) {
     const auto beds_dir = output_dir / "beds";

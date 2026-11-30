@@ -13,7 +13,10 @@ Project integration is organized as:
 - `cpp_state_communication_implementation_plan.md` — **agent handoff** to implement C++ coordinator + optional state blobs
 - `poster_visualization_compilation_plan.md` — which figures to paste on Justin’s poster (dead vs dense ladder pair)
 - `../scripts/setup_local.sh` / `setup_local.ps1` — fast clone → env → synthetic smoke
-- `slurm/` — HiPerGator / SLURM + Apptainer orchestration
+- `apptainer.md` — Apptainer image build/run (YAML-only researcher path)
+- `glacier_science_profile_and_niya_compat_plan.md` — any-glacier science profiles + Niya `temperature` / stock-MCMC compatibility
+- `../containers/mcmc_pt.def` — Apptainer definition (`scripts/apptainer_*.sh`)
+- `slurm/` — HiPerGator / SLURM orchestration
 
 Project notes and plans live in this folder:
 

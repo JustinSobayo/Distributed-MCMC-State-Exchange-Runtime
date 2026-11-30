@@ -1,0 +1,43 @@
+# Matched Laloy-style descent / diversity campaign — dense PT arm.
+# Pair with: four_replica_stancomb_baseline_cold_descent.yaml
+# Launch with C++ coordinator (launcher default):
+#   python MCMC_implementation/scripts/run_two_replica_pt.py \
+#     --config MCMC_implementation/configs/four_replica_stancomb_pt_descent.yaml
+#
+# Enables: cold energy traces in round_metrics + cold-bed snapshots every 50 rounds.
+# Same seeds / budget as four_replica_stancomb_pt.yaml so results stay comparable.
+experiment:
+  name: four_replica_stancomb_pt_descent
+  seed: 20251019
+  rng_seed: 20251019
+  rf_seed: 20251020
+  coordinator_seed: 20251118
+science:
+  problem: stancomb
+  backend: cpu
+  config: null
+  data_dir: MCMC_implementation/data
+  sigma_mc: 3.0
+  rows: 24
+  cols: 24
+  resolution: 500.0
+sampling:
+  replicas: 4
+  temperatures: [1.0, 1.01, 1.025, 1.05]
+  batch_n_iterations: 101   # Niya run(n) → n-1 = 100 proposals per round
+  rounds: 2000
+  warmup_rounds: 0
+exchange:
+  enabled: true
+  pairing: neighbor_odd_even
+logging:
+  terminal: true
+  log_every_rounds: 20
+  save_beds: true
+  save_beds_every_rounds: 50   # cold bed → beds/snapshots/rXXXXX_cold_bed.npy
+runtime:
+  coordinator_host: 127.0.0.1
+  coordinator_port: 0
+  round_timeout_seconds: 3600
+  register_timeout_seconds: 3600
+  output_dir: results/four_replica_stancomb_pt_descent_r2000

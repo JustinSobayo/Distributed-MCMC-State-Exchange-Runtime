@@ -1,0 +1,31 @@
+# Copy beside your glacier inputs and point science.config at this file.
+# Values are examples: replace them with the settings from your Niya T3 notebook.
+schema_version: 1                 # Profile schema understood by glacier_crf
+builder: glacier_crf              # T3-style chain_crf + RandField
+files:
+  gridded_csv: MyGlacierGridded.csv # Filename inside science.data_dir
+  init_bed: init_bed.txt           # 2D text array matching the CSV x/y grid
+grid:
+  resolution: 500.0               # Cell size in meters; CSV x/y spacing must agree
+loss:
+  sigma_mc: 3.0                   # Mass-conservation weight; overrides PT YAML science.sigma_mc
+  map_func: sumsquare             # Supported v1 loss map
+  mass_conv_in_region: true       # Evaluate MC term within update region
+variogram:
+  params: [135866.77, 2.245, 3.038, 0.0] # [range, sill, Matern smoothness, nugget]
+rand_field:
+  range_min: 10000.0              # Proposal correlation length minimum, meters
+  range_max: 50000.0              # Proposal correlation length maximum, meters
+  scale_min: 1.0                  # Proposal amplitude minimum
+  scale_max: 1500.0               # Proposal amplitude maximum
+  block_min: 50                   # CRF block width/height minimum, cells
+  block_max: 80                   # CRF block width/height maximum, cells
+  logistic:
+    L: 2.0                        # Logistic weight amplitude
+    x0: 0.0                       # Logistic midpoint
+    k: 6.0                        # Logistic slope
+    offset: 1.0                   # Logistic baseline
+  spectral: true                  # Use spectral RF proposals with runtime RNG overlay
+  update_type: CRF_weight         # Supported v1 update type
+region:
+  use_highvel_mask: true          # Use CSV highvel_mask for update region

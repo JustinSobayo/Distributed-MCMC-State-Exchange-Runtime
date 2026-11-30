@@ -16,6 +16,7 @@ struct Options {
   std::string problem = "synthetic";
   std::string data_dir;
   double sigma_mc = 3.0;
+  std::string profile_hash;
   std::string experiment_name = "cpp_pt";
   std::filesystem::path output_dir = "results/cpp_coord_synthetic";
   std::uint64_t seed = 1333;
@@ -23,6 +24,8 @@ struct Options {
   int round_timeout_seconds = 600;
   // Ask Python workers to write beds under output_dir/beds/ before SHUTDOWN.
   bool save_beds = true;
+  // 0 = final dump only; >0 also dumps beds every N rounds under beds/snapshots/.
+  int save_beds_every_rounds = 0;
 };
 int run_coordinator(const Options& options);
 }

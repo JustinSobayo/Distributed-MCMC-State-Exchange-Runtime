@@ -1,0 +1,30 @@
+# Frozen Bakari T3 Stancomb-Wills construction settings.
+schema_version: 1
+builder: glacier_crf
+files:
+  gridded_csv: StancombWillsDataGridded.csv
+  init_bed: sgs_bed.txt
+grid:
+  resolution: 500.0
+loss:
+  sigma_mc: 3.0
+  map_func: sumsquare
+  mass_conv_in_region: true
+variogram:
+  params: [135866.77378305534, 2.2455698864420484, 3.038653872208876, 0.0]
+rand_field:
+  range_min: 10000.0
+  range_max: 50000.0
+  scale_min: 1.0
+  scale_max: 1500.0
+  block_min: 50
+  block_max: 80
+  logistic:
+    L: 2.0
+    x0: 0.0
+    k: 6.0
+    offset: 1.0
+  spectral: true
+  update_type: CRF_weight
+region:
+  use_highvel_mask: true

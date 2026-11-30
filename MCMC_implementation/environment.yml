@@ -25,4 +25,5 @@ dependencies:
     - gstatsim==1.1.5
     - opencv-python==4.9.0.80
     - geopandas==1.1.1
+    - PyYAML>=6.0,<7
 

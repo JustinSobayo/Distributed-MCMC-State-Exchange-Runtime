@@ -75,7 +75,13 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
             "warmup_rounds": 0,
         },
         "exchange": {"enabled": True, "pairing": "neighbor_odd_even"},
-        "logging": {"terminal": True, "log_every_rounds": 1, "save_beds": True},
+        "logging": {
+            "terminal": True,
+            "log_every_rounds": 1,
+            "save_beds": True,
+            # 0 = final dump only; >0 also writes cold (or all-replica) beds every N rounds.
+            "save_beds_every_rounds": 0,
+        },
         "runtime": {
             "coordinator_host": "127.0.0.1",
             "coordinator_port": 5000,
@@ -115,12 +121,18 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("science.backend must be cpu or cuda")
     if science["backend"] == "cuda":
         raise ValueError("CUDA PT is not wired yet; use backend: cpu")
-    if science["config"] is not None:
-        raise ValueError("science.config must be null for the shipped builders")
-    if science["problem"] not in ("synthetic", "stancomb"):
-        raise ValueError("science.problem must be synthetic or stancomb")
+    if science["problem"] not in ("synthetic", "stancomb", "glacier_crf"):
+        raise ValueError("science.problem must be synthetic, stancomb, or glacier_crf")
     if not isinstance(science["data_dir"], str) or not science["data_dir"].strip():
         raise ValueError("science.data_dir must be a nonempty path")
+    if science["problem"] == "glacier_crf":
+        from adapters.science_profile import load_science_profile
+        if not isinstance(science["config"], str) or not science["config"].strip():
+            raise ValueError("science.config is required for glacier_crf")
+        profile = load_science_profile(science["config"], science["data_dir"])
+        science["sigma_mc"] = float(profile["loss"]["sigma_mc"])
+    elif science["config"] is not None:
+        raise ValueError("science.config must be null for synthetic/stancomb")
     sigma_mc = science["sigma_mc"]
     if isinstance(sigma_mc, bool) or not isinstance(sigma_mc, (int, float)) or not math.isfinite(sigma_mc) or sigma_mc <= 0:
         raise ValueError("science.sigma_mc must be a positive finite number")
@@ -136,7 +148,7 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
             or resolution <= 0
         ):
             raise ValueError("science.resolution must be positive and finite")
-    else:
+    elif science["problem"] == "stancomb":
         data_root = _resolve_data_dir(science["data_dir"])
         if not data_root.is_dir():
             raise ValueError(f"science.data_dir is not a directory: {data_root}")
@@ -147,6 +159,8 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
         if not bed_path.is_file():
             raise ValueError(f"Stancomb sgs_bed.txt missing under data_dir: {bed_path}")
         science["data_dir"] = str(data_root)
+    else:
+        science["data_dir"] = str(_resolve_data_dir(science["data_dir"]))
 
     replicas = _int(sampling["replicas"], "sampling.replicas", 2)
     temps = sampling["temperatures"]
@@ -182,6 +196,7 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(logging["save_beds"], bool):
         raise ValueError("logging.save_beds must be a boolean")
     _int(logging["log_every_rounds"], "logging.log_every_rounds", 1)
+    _int(logging["save_beds_every_rounds"], "logging.save_beds_every_rounds", 0)
 
     if not isinstance(runtime["coordinator_host"], str) or not runtime["coordinator_host"].strip():
         raise ValueError("runtime.coordinator_host must be a nonempty string")
@@ -282,9 +297,10 @@ class PTCoordinator:
                 "bed_shape": register.get("bed_shape"),
                 "data_dir": register.get("data_dir"),
                 "sigma_mc": register.get("sigma_mc"),
+                "profile_hash": register.get("profile_hash"),
             }
-            if science["problem"] not in ("synthetic", "stancomb"):
-                raise ProtocolError("REGISTER.problem must be synthetic or stancomb")
+            if science["problem"] not in ("synthetic", "stancomb", "glacier_crf"):
+                raise ProtocolError("REGISTER.problem must be synthetic, stancomb, or glacier_crf")
             shape = science["bed_shape"]
             if (
                 not isinstance(shape, list)
@@ -355,6 +371,17 @@ class PTCoordinator:
                 raise RuntimeError(
                     f"Stancomb bed_shape expected [500, 500], got {meta['bed_shape']}"
                 )
+        if expected_problem == "glacier_crf":
+            from adapters.science_profile import load_science_profile, profile_hash
+            expected_hash = profile_hash(load_science_profile(
+                self.config["science"]["config"], self.config["science"]["data_dir"]
+            ))
+            if meta.get("profile_hash") != expected_hash:
+                raise RuntimeError("worker science profile hash differs from configured profile")
+            if meta.get("data_dir") != self.config["science"]["data_dir"]:
+                raise RuntimeError("worker glacier data_dir differs from configured data_dir")
+            if meta.get("sigma_mc") != self.config["science"]["sigma_mc"]:
+                raise RuntimeError("worker glacier sigma_mc differs from configured profile")
         return meta
 
     async def _assign_initial_temperatures(self) -> None:
@@ -400,6 +427,41 @@ class PTCoordinator:
             cold = manifest.get("cold_bed")
             print(f"PT beds saved under {beds_dir}" + (f"  cold={cold}" if cold else ""), flush=True)
         return manifest
+
+    async def _dump_bed_snapshot(self, output_dir: Path, round_index: int) -> None:
+        """Periodic bed dump for exploration-diversity / Laloy-style diagnostics.
+
+        PT (exchange on): write the current cold-label bed only.
+        Multi-cold baseline (exchange off): write every replica bed (all are T=1).
+        """
+        snap_dir = output_dir / "beds" / "snapshots"
+        snap_dir.mkdir(parents=True, exist_ok=True)
+        tag = f"r{round_index:05d}"
+        entry: dict[str, Any] = {
+            "round": round_index,
+            "exchange_enabled": bool(self.config["exchange"]["enabled"]),
+            "cold_worker": self._cold_worker_id(),
+            "paths": {},
+        }
+        if self.config["exchange"]["enabled"]:
+            cold_id = self._cold_worker_id()
+            if cold_id is None:
+                return
+            path = snap_dir / f"{tag}_cold_bed.npy"
+            reply = await self._command(
+                self.workers[cold_id], {"type": "SAVE_BED", "path": str(path)}
+            )
+            entry["paths"]["cold"] = reply.get("bed_path", str(path.resolve()))
+            entry["energy"] = reply.get("energy")
+        else:
+            for rid in self.ordered_ids:
+                path = snap_dir / f"{tag}_replica_{rid}_bed.npy"
+                reply = await self._command(
+                    self.workers[rid], {"type": "SAVE_BED", "path": str(path)}
+                )
+                entry["paths"][str(rid)] = reply.get("bed_path", str(path.resolve()))
+        with (snap_dir / "index.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
 
     async def _run_round(self, round_index: int) -> dict[str, Any]:
         n_iterations = self.config["sampling"]["batch_n_iterations"]
@@ -574,6 +636,7 @@ class PTCoordinator:
             await self._assign_initial_temperatures()
             rounds = self.config["sampling"]["rounds"]
             log_every = self.config["logging"]["log_every_rounds"]
+            snap_every = int(self.config["logging"].get("save_beds_every_rounds", 0) or 0)
             for round_index in range(rounds):
                 record = await self._run_round(round_index)
                 self.round_logs.append(record)
@@ -591,6 +654,12 @@ class PTCoordinator:
                         f"pairs={n_pair}  p_swap={record['p_swap']}  swap={decision}",
                         flush=True,
                     )
+                if (
+                    snap_every > 0
+                    and self.config["logging"].get("save_beds", True)
+                    and ((round_index + 1) % snap_every == 0)
+                ):
+                    await self._dump_bed_snapshot(output_dir, round_index)
 
             if self.config["logging"].get("save_beds", True):
                 await self._dump_beds(output_dir)

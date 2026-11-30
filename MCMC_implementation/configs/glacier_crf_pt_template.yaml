@@ -1,0 +1,35 @@
+# Copy this PT run file; science knobs live in the separate profile below.
+experiment:
+  name: my_glacier_pt            # Human-readable name in summary.json
+  seed: 20251019                 # Defaults for three seeds if omitted
+  rng_seed: 20251019             # Worker i uses this + i for proposal RNG
+  rf_seed: 20251020              # Worker i uses this + i for RandField RNG
+  coordinator_seed: 20251118     # Swap-decision RNG
+science:
+  problem: glacier_crf           # Generic T3-style builder; synthetic/stancomb also available
+  backend: cpu                   # CUDA PT is not wired
+  config: MCMC_implementation/data/my_glacier/science_profile.yaml # Profile path, repo-relative or absolute
+  data_dir: MCMC_implementation/data/my_glacier # CSV and initial bed directory
+  sigma_mc: 3.0                  # Positive fallback; profile loss.sigma_mc wins
+  rows: 24                       # Synthetic-only grid rows
+  cols: 24                       # Synthetic-only grid columns
+  resolution: 500.0              # Synthetic-only cell size, meters
+sampling:
+  replicas: 4                    # Worker process count; equals ladder length
+  temperatures: [1.0, 1.01, 1.025, 1.05] # Exactly one cold T=1 when exchange is enabled
+  batch_n_iterations: 101        # Niya run(n) performs n-1 proposals
+  rounds: 2000                   # Batch/barrier/swap cycles
+  warmup_rounds: 0               # Plot/metric warmup marker
+exchange:
+  enabled: true                  # false for matched N-cold baseline (all T=1)
+  pairing: neighbor_odd_even     # Adjacent nonoverlapping pairs; two_replica for N=2
+logging:
+  terminal: true                 # Print progress
+  log_every_rounds: 20           # Print cadence
+  save_beds: true                # Write cold and replica beds after final round
+runtime:
+  coordinator_host: 127.0.0.1    # Listener address; workers dial outward
+  coordinator_port: 0            # Ephemeral port selected by launcher
+  round_timeout_seconds: 3600    # Max time per batch barrier
+  register_timeout_seconds: 3600 # Max time for local chain construction and REGISTER
+  output_dir: results/my_glacier_pt # Outputs relative to repo root

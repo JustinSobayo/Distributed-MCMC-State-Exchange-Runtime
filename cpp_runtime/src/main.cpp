@@ -9,7 +9,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
       const std::string flag = argv[i];
       if (flag == "--help") {
-        std::cout << "pt_coordinator --host HOST --port PORT --replicas N --temperatures T1,T2,... --rounds N --batch-n N --exchange|--no-exchange --pairing neighbor_odd_even|two_replica --output-dir DIR [--seed N] [--problem synthetic|stancomb] [--register-timeout SECONDS] [--round-timeout SECONDS] [--save-beds|--no-save-beds]\n";
+        std::cout << "pt_coordinator --host HOST --port PORT --replicas N --temperatures T1,T2,... --rounds N --batch-n N --exchange|--no-exchange --pairing neighbor_odd_even|two_replica --output-dir DIR [--seed N] [--problem synthetic|stancomb|glacier_crf] [--register-timeout SECONDS] [--round-timeout SECONDS] [--save-beds|--no-save-beds] [--save-beds-every-rounds N]\n";
         return 0;
       }
       if (flag == "--exchange") { opt.exchange = true; continue; }
@@ -27,11 +27,13 @@ int main(int argc, char** argv) {
       else if (flag == "--problem") opt.problem = value;
       else if (flag == "--data-dir") opt.data_dir = value;
       else if (flag == "--sigma-mc") opt.sigma_mc = std::stod(value);
+      else if (flag == "--profile-hash") opt.profile_hash = value;
       else if (flag == "--experiment-name") opt.experiment_name = value;
       else if (flag == "--output-dir") opt.output_dir = value;
       else if (flag == "--seed") opt.seed = std::stoull(value);
       else if (flag == "--register-timeout") opt.register_timeout_seconds = std::stoi(value);
       else if (flag == "--round-timeout") opt.round_timeout_seconds = std::stoi(value);
+      else if (flag == "--save-beds-every-rounds") opt.save_beds_every_rounds = std::stoi(value);
       else if (flag == "--temperatures") {
         opt.temperatures.clear(); std::istringstream stream(value); std::string token;
         while (std::getline(stream, token, ',')) opt.temperatures.push_back(std::stod(token));

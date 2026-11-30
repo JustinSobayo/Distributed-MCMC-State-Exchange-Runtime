@@ -1,12 +1,22 @@
-"""Side-by-side cold-bed topography for two PT ladder runs (poster right panel)."""
+"""Side-by-side PT cold beds in Bakari / TopographyMCMC style (gist_earth + hillshade)."""
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 from pathlib import Path
 
+os.environ.setdefault("MPLBACKEND", "Agg")
+
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+from matplotlib.colors import LightSource, Normalize
+from PIL import Image, ImageDraw, ImageFont
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -15,11 +25,8 @@ def _load_cold_bed(run_dir: Path) -> np.ndarray:
     cold = run_dir / "beds" / "cold_bed.npy"
     if cold.is_file():
         return np.load(cold)
-    # Fallback: pick the replica listed as cold in manifest / summary.
     manifest = run_dir / "beds" / "manifest.json"
     if manifest.is_file():
-        import json
-
         meta = json.loads(manifest.read_text())
         cold_path = meta.get("cold_bed")
         if cold_path and Path(cold_path).is_file():
@@ -34,6 +41,30 @@ def _load_cold_bed(run_dir: Path) -> np.ndarray:
     )
 
 
+def _extent_from_csv(data_csv: Path | None) -> tuple[float, float, float, float] | None:
+    if data_csv is None or not data_csv.is_file():
+        return None
+    df = pd.read_csv(data_csv, usecols=["x", "y"])
+    return float(df.x.min()), float(df.x.max()), float(df.y.min()), float(df.y.max())
+
+
+def _shade_rgb(bed: np.ndarray, *, vmin: float, vmax: float) -> np.ndarray:
+    """Same recipe as TopographyMCMC Visualizations.ipynb."""
+    norm = Normalize(vmin=vmin, vmax=vmax)
+    cmap = plt.cm.gist_earth
+    ls = LightSource(azdeg=315, altdeg=45)
+    rgba = ls.shade_rgb(cmap(norm(bed)), -bed, blend_mode="overlay")
+    return (np.clip(rgba[..., :3], 0, 1) * 255).astype(np.uint8)
+
+
+def _colorbar_strip(height: int, *, vmin: float, vmax: float, width: int = 28) -> np.ndarray:
+    norm = Normalize(vmin=vmin, vmax=vmax)
+    ramp = np.linspace(vmax, vmin, height).reshape(height, 1)
+    ramp = np.repeat(ramp, width, axis=1)
+    rgba = plt.cm.gist_earth(norm(ramp))
+    return (np.clip(rgba[..., :3], 0, 1) * 255).astype(np.uint8)
+
+
 def plot_pair(
     *,
     dead_dir: Path,
@@ -41,26 +72,78 @@ def plot_pair(
     outfile: Path,
     vmin: float = -2000.0,
     vmax: float = 2000.0,
-    dead_label: str = "Sparse ladder T∈[1, 1.35]\ncold bed",
-    dense_label: str = "Dense ladder T∈[1, 1.05]\ncold bed",
+    data_csv: Path | None = None,
+    panel_w: int = 520,
 ) -> Path:
     dead = _load_cold_bed(dead_dir)
     dense = _load_cold_bed(dense_dir)
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.8), constrained_layout=True)
-    for ax, bed, title in (
-        (axes[0], dead, dead_label),
-        (axes[1], dense, dense_label),
-    ):
-        im = ax.imshow(bed, origin="lower", cmap="terrain", vmin=vmin, vmax=vmax)
-        ax.set_title(title, fontsize=11)
-        ax.set_xticks([])
-        ax.set_yticks([])
-        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="Bed elevation [m]")
-    fig.suptitle("PT cold-label topography (equal resource, final round)", fontsize=12)
+    extent = _extent_from_csv(data_csv)
+    if extent is None:
+        xmin = ymin = 0.0
+        xmax = float(dead.shape[1])
+        ymax = float(dead.shape[0])
+    else:
+        xmin, xmax, ymin, ymax = extent
+
+    aspect = (ymax - ymin) / (xmax - xmin) if xmax != xmin else 1.0
+    panel_h = max(200, int(panel_w * aspect))
+
+    # origin='lower' equivalent for PIL (row 0 at bottom of map → flip for image top = north)
+    dead_img = Image.fromarray(np.flipud(_shade_rgb(dead, vmin=vmin, vmax=vmax))).resize(
+        (panel_w, panel_h), Image.BILINEAR
+    )
+    dense_img = Image.fromarray(np.flipud(_shade_rgb(dense, vmin=vmin, vmax=vmax))).resize(
+        (panel_w, panel_h), Image.BILINEAR
+    )
+    cbar = Image.fromarray(_colorbar_strip(panel_h, vmin=vmin, vmax=vmax))
+
+    try:
+        font_t = ImageFont.truetype("arial.ttf", 18)
+        font_s = ImageFont.truetype("arial.ttf", 13)
+    except OSError:
+        font_t = font_s = ImageFont.load_default()
+
+    pad, gap = 24, 18
+    title_h, label_h, cbar_label_w = 44, 58, 78
+    panel_block = panel_w + 8 + 28 + cbar_label_w
+    canvas = Image.new(
+        "RGB",
+        (pad * 2 + panel_block * 2 + gap, pad * 2 + title_h + panel_h + label_h),
+        (255, 255, 255),
+    )
+    draw = ImageDraw.Draw(canvas)
+    draw.text(
+        (pad, 12),
+        "PT cold-label topography — equal resource, Stancomb (final round)",
+        fill=(0, 0, 0),
+        font=font_t,
+    )
+
+    y0 = title_h + pad // 2
+    panels = (
+        (pad, dead_img, "Sparse ladder T∈[1, 1.35]  cold bed"),
+        (pad + panel_block + gap, dense_img, "Dense ladder T∈[1, 1.05]  cold bed"),
+    )
+    for x, img, title in panels:
+        canvas.paste(img, (x, y0))
+        canvas.paste(cbar, (x + panel_w + 8, y0))
+        draw.text((x + panel_w + 40, y0), f"{vmax:.0f}", fill=(0, 0, 0), font=font_s)
+        draw.text((x + panel_w + 40, y0 + panel_h - 16), f"{vmin:.0f}", fill=(0, 0, 0), font=font_s)
+        draw.text(
+            (x + panel_w + 40, y0 + panel_h // 2 - 36),
+            "Bed\nElevation\n[m]",
+            fill=(0, 0, 0),
+            font=font_s,
+        )
+        draw.text(
+            (x, y0 + panel_h + 8),
+            f"{title}\nx [{xmin:.0f}, {xmax:.0f}] m   y [{ymin:.0f}, {ymax:.0f}] m",
+            fill=(0, 0, 0),
+            font=font_s,
+        )
+
     outfile.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(outfile, dpi=200, bbox_inches="tight")
-    fig.savefig(outfile.with_suffix(".pdf"), bbox_inches="tight")
-    plt.close(fig)
+    canvas.save(outfile)
     return outfile
 
 
@@ -81,8 +164,19 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         default=REPO_ROOT / "assets" / "poster" / "pt_cold_beds_dead_vs_dense.png",
     )
+    parser.add_argument(
+        "--data-csv",
+        type=Path,
+        default=REPO_ROOT / "MCMC_implementation" / "data" / "StancombWillsDataGridded.csv",
+    )
     args = parser.parse_args(argv)
-    out = plot_pair(dead_dir=args.dead_dir, dense_dir=args.dense_dir, outfile=args.outfile)
+    csv = args.data_csv if args.data_csv.is_file() else None
+    out = plot_pair(
+        dead_dir=args.dead_dir,
+        dense_dir=args.dense_dir,
+        outfile=args.outfile,
+        data_csv=csv,
+    )
     print(f"wrote {out}")
 
 

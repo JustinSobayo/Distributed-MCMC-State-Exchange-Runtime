@@ -71,13 +71,23 @@ def _worker_cmd(
     ]
     if science["problem"] == "stancomb":
         cmd.extend(["--data-dir", str(science["data_dir"])])
+    if science["problem"] == "glacier_crf":
+        cmd.extend(["--data-dir", str(science["data_dir"]),
+                    "--science-config", str(science["config"])])
     return cmd
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Run N-replica Python PT (coord + N workers).")
+    parser = argparse.ArgumentParser(
+        description="Run N-replica PT (C++ coordinator by default + Python science workers)."
+    )
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--coordinator", choices=("python", "cpp"), default="python")
+    parser.add_argument(
+        "--coordinator",
+        choices=("python", "cpp"),
+        default="cpp",
+        help="Control plane (default: cpp). Python coordinator remains available for debugging.",
+    )
     parser.add_argument("--cpp-binary", type=Path, default=_ROOT.parent / "cpp_runtime" / "build" / "pt_coordinator")
     args = parser.parse_args(argv)
 
@@ -108,6 +118,7 @@ def main(argv: list[str] | None = None) -> None:
         str(resolved_yaml),
     ]
     if args.coordinator == "cpp":
+        from adapters.science_profile import load_science_profile, profile_hash
         binary = args.cpp_binary.resolve()
         if not binary.is_file():
             parser.exit(2, f"n-replica-pt: C++ coordinator binary not found: {binary}\n")
@@ -128,7 +139,13 @@ def main(argv: list[str] | None = None) -> None:
             "--round-timeout", str(config["runtime"]["round_timeout_seconds"]),
             "--exchange" if config["exchange"]["enabled"] else "--no-exchange",
             "--save-beds" if config["logging"].get("save_beds", True) else "--no-save-beds",
+            "--save-beds-every-rounds",
+            str(int(config["logging"].get("save_beds_every_rounds", 0) or 0)),
         ]
+        if config["science"]["problem"] == "glacier_crf":
+            coord_cmd.extend(["--profile-hash", profile_hash(load_science_profile(
+                config["science"]["config"], config["science"]["data_dir"]
+            ))])
     temps = config["sampling"]["temperatures"]
     n_replicas = int(config["sampling"]["replicas"])
     if len(temps) != n_replicas:

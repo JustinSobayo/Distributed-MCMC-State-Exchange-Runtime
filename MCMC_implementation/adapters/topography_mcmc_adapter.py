@@ -13,6 +13,7 @@ Design rules (see docs/specification.md):
 from __future__ import annotations
 
 import sys
+import inspect
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Optional
@@ -65,6 +66,11 @@ class TopographyMCMCAdapter:
             raise TypeError("chain must be an MCMC.chain_crf instance")
         if not isinstance(rf, MCMC.RandField):
             raise TypeError("rf must be an MCMC.RandField instance")
+        if "temperature" not in inspect.signature(chain.run).parameters:
+            raise RuntimeError(
+                "This runtime requires the bundled tempered chain_crf.run(temperature=...). "
+                "Restore the bundled gstatsMCMC package; stock Niya without temperature is unsupported."
+            )
 
         self.chain = chain
         self.rf = rf

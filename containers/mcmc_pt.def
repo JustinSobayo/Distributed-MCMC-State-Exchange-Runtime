@@ -1,0 +1,43 @@
+Bootstrap: docker
+From: condaforge/miniforge3:24.3.0-0
+
+# Science + PT runtime image. Repo code is bind-mounted at run time (not baked in),
+# so researchers update YAML/git without rebuilding the .sif.
+
+%files
+    MCMC_implementation/environment.yml /opt/mcmc/environment.yml
+
+%post
+    set -euo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    # Quiet, noninteractive mamba installs.
+    mamba env create -y -n gstatsMCMC -f /opt/mcmc/environment.yml
+    mamba clean -afy
+    # Make the env the default python on PATH for apptainer exec.
+    echo '#!/bin/bash' > /usr/local/bin/mcmc-python
+    echo 'exec /opt/conda/envs/gstatsMCMC/bin/python "$@"' >> /usr/local/bin/mcmc-python
+    chmod +x /usr/local/bin/mcmc-python
+    ln -sf /opt/conda/envs/gstatsMCMC/bin/python /usr/local/bin/python
+    ln -sf /opt/conda/envs/gstatsMCMC/bin/python3 /usr/local/bin/python3
+    /opt/conda/envs/gstatsMCMC/bin/python -c "import numpy, yaml, gstatsim; print('mcmc_pt image ok')"
+
+%environment
+    export PATH="/opt/conda/envs/gstatsMCMC/bin:${PATH}"
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    # Launcher sets PYTHONPATH to the bind-mounted repo's MCMC_implementation.
+    export PYTHONDONTWRITEBYTECODE=1
+
+%runscript
+    exec /opt/conda/envs/gstatsMCMC/bin/python "$@"
+
+%labels
+    Author JustinSobayo
+    Description Distributed MCMC PT runtime (gstatsMCMC + PyYAML)
+    Version 0.1.0
+
+%help
+    Build (HPG compute node recommended):
+      apptainer build --fakeroot containers/mcmc_pt.sif containers/mcmc_pt.def
+
+    Run a YAML experiment from the repo root:
+      bash scripts/apptainer_run_pt.sh MCMC_implementation/configs/two_replica_pt_synthetic.yaml
