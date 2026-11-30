@@ -104,7 +104,7 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
 
         record = response.json()
-        self.assertEqual(record["parameters"], {"n_iterations": 10})
+        self.assertEqual(record["parameters"],{"n_iterations": 10, "num_batches": 1}, )
         self.assertFalse(record["execution_supported"])
 
         retrieved = self.client.get(f"/experiments/{record['id']}")

@@ -11,6 +11,8 @@ from app.services import get_preparation_output
 from app.experiment_schemas import ExperimentRequest
 from app.experiment_services import create_experiment
 from app.experiment_services import get_experiment
+from app.mcmc_runner import execute_mcmc
+from app.mcmc_runner import get_mcmc_run
 
 app = FastAPI(title="Antarctic Data Preparation Platform")
 
@@ -114,5 +116,46 @@ def experiment_details(experiment_id: UUID):
 
 
 
+@app.post("/experiments/{experiment_id}/run")
+def run_experiment(experiment_id: UUID):
+    try:
+        return execute_mcmc(experiment_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Required experiment, preparation, or runtime file is missing",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.get("/experiments/{experiment_id}/runs/{run_id}")
+def run_details(experiment_id: UUID, run_id: UUID):
+    try:
+        return get_mcmc_run(experiment_id, run_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Run not found",
+        ) from exc
+
+
+
+
+
+from app.mcmc_runner import list_runs, run_artifact
+
+@app.get("/experiments/{experiment_id}/runs")
+def experiment_runs(experiment_id: UUID):
+    try:
+        return {"runs": list_runs(experiment_id)}
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Experiment not found") from exc
+
+@app.get("/experiments/{experiment_id}/runs/{run_id}/artifacts/{filename}")
+def download_run_artifact(experiment_id: UUID, run_id: UUID, filename: str):
+    try:
+        path = run_artifact(experiment_id, run_id, filename)
+        return FileResponse(path, filename=filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Artifact not found") from exc

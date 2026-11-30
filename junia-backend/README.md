@@ -125,3 +125,63 @@ Scientific metadata remains provisional.
 Example/test parameters are not calibrated research settings.
 
 Records are stored in generated/experiments/{id}/configuration.json.
+
+
+## Scientific execution and result downloads
+
+Build images in order from this folder:
+
+```powershell
+docker build -t junia-backend .
+docker build -f Dockerfile.sgs -t junia-sgs .
+docker build -f Dockerfile.mcmc -t junia-mcmc .
+```
+
+The scientific API requires a read-only runtime checkout at `/runtime`, read-only
+preparation CSV inputs at `/MCMC_implementation/data`, and a writable persistent
+mount at `/backend/generated`. Use port 8003 for this container.
+
+POST `/experiments/{experiment_id}/run` executes the requested SGS or single-chain
+Python MCMC experiment synchronously (600-second limit). GET
+`/experiments/{experiment_id}/runs` lists persisted execution records. GET
+`/experiments/{experiment_id}/runs/{run_id}` retrieves a record, including failure
+status. GET `/experiments/{experiment_id}/runs/{run_id}/artifacts/{filename}`
+downloads an allowlisted artifact: `result.nc`, `bed.png`, `bed.pdf`,
+`summary.json`, `fingerprint.json`, `batch_metrics.csv`, `runtime.log`,
+`execution.json`, `request.json`, or `runtime.yaml`, when present.
+
+Configuration IDs, preparation IDs and execution run IDs are distinct. A
+configuration's `execution_supported=false` is a legacy configuration-only field;
+check the execution record for the actual run outcome. Runs have separate UUID
+folders, explicit seeds, saved requests, logs, and scientific summaries.
+
+### SGS execution
+
+Prepare an explicit smaller bounding box first: SGS API execution is limited to
+2500 cells, with at least ten nonconstant conditioning observations. It preserves
+observations, repeats the seed to verify determinism, and exports a NetCDF plus
+maps. The normal-score transformation is part of the existing SGS package.
+The output is one realization per experiment; use distinct seeds for an ensemble.
+No variogram fitting or predictive accuracy claim is made.
+
+### MCMC execution
+
+The supported path is Justin's existing **Python single-chain CPU baseline**,
+not C++/SLURM or parallel tempering. The prepared file must match the full runtime
+CSV's hash, coordinates and variable values; cropped or modified inputs are
+rejected. Initialization uses the runtime's `sgs_bed.txt`, recorded by checksum.
+The subprocess instruments the adapter class only to capture its final checkpoint;
+scientific source files and acceptance logic remain unchanged. The final bed is
+exported to NetCDF and reopened for verification, then plotted. This capture code
+is in `app/scientific_worker.py`. A short run verifies integration, not convergence.
+
+### Scientific and operational limitations
+
+CRS, vertical datum and some source-unit assumptions remain provisional. SMB
+conversion and date indexing require source verification. SLURM execution and
+parallel-tempering backend integration remain unimplemented and require a real
+cluster/runtime test. No cloud-to-model ingestion automation is claimed.
+A process terminated externally can leave a `running` record: inspect logs and
+create a new run; automatic recovery/cancellation and a durable job queue are not
+implemented. Use on a trusted local workstation; authentication and multi-user
+resource scheduling are outside this prototype.

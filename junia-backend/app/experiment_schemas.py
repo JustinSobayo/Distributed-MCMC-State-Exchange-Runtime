@@ -29,12 +29,11 @@ class SGSParameters(BaseModel):
     num_points: int = Field(strict=True, ge=1)
     variogram: VariogramParameters
 
-
 class MCMCParameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     n_iterations: int = Field(strict=True, ge=2)
-
+    num_batches: int = Field(default=1, strict=True, ge=1)
 
 class ExperimentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

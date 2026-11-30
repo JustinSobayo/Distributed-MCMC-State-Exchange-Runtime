@@ -1,0 +1,12 @@
+FROM junia-sgs:latest
+
+COPY requirements-sgs.txt requirements-mcmc.txt ./
+RUN pip install --no-cache-dir --retries 5 --timeout 120 \
+    -c requirements-sgs.txt -r requirements-mcmc.txt && pip check
+
+
+COPY app/ /backend/app/
+COPY data_pipeline/ /backend/data_pipeline/
+
+ENV MCMC_RUNTIME_DIR=/runtime
+ENV PYTHONDONTWRITEBYTECODE=1
