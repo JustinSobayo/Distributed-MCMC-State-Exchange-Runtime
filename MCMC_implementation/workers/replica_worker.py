@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from adapters.topography_mcmc_adapter import TopographyMCMCAdapter
 from workers.problem_factory import build_replica_chain, science_metadata
 from workers.protocol import ProtocolError, read_frame, write_frame
@@ -102,12 +104,29 @@ class ReplicaWorker:
                 self.adapter.set_temperature(float(temperature))
             elif command == "GET_STATUS":
                 pass
+            elif command == "SAVE_BED":
+                path_raw = message.get("path")
+                if not isinstance(path_raw, str) or not path_raw.strip():
+                    raise ValueError("SAVE_BED requires a non-empty string path")
+                path = Path(path_raw)
+                bed = self.adapter.get_current_bed()
+
+                def _write() -> None:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    # float32 keeps Stancomb 500² dumps ~1MB and poster-plot friendly.
+                    np.save(path, np.asarray(bed, dtype=np.float32))
+
+                await asyncio.to_thread(_write)
+                reply = self.status()
+                reply["bed_path"] = str(path.resolve())
+                reply["bed_shape"] = list(bed.shape)
+                return reply
             elif command == "SHUTDOWN":
                 self._shutdown = True
             else:
                 raise ValueError(f"unsupported command: {command!r}")
             return self.status()
-        except (TypeError, ValueError, RuntimeError) as exc:
+        except (TypeError, ValueError, RuntimeError, OSError) as exc:
             return self.status(ok=False, message=str(exc))
 
     async def serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

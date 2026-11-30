@@ -77,6 +77,8 @@ def _worker_cmd(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run N-replica Python PT (coord + N workers).")
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--coordinator", choices=("python", "cpp"), default="python")
+    parser.add_argument("--cpp-binary", type=Path, default=_ROOT.parent / "cpp_runtime" / "build" / "pt_coordinator")
     args = parser.parse_args(argv)
 
     try:
@@ -105,6 +107,28 @@ def main(argv: list[str] | None = None) -> None:
         "--config",
         str(resolved_yaml),
     ]
+    if args.coordinator == "cpp":
+        binary = args.cpp_binary.resolve()
+        if not binary.is_file():
+            parser.exit(2, f"n-replica-pt: C++ coordinator binary not found: {binary}\n")
+        coord_cmd = [
+            str(binary), "--host", host, "--port", str(port),
+            "--replicas", str(config["sampling"]["replicas"]),
+            "--temperatures", ",".join(map(str, config["sampling"]["temperatures"])),
+            "--rounds", str(config["sampling"]["rounds"]),
+            "--batch-n", str(config["sampling"]["batch_n_iterations"]),
+            "--pairing", config["exchange"]["pairing"],
+            "--problem", config["science"]["problem"],
+            "--data-dir", str(config["science"]["data_dir"]),
+            "--sigma-mc", str(config["science"]["sigma_mc"]),
+            "--experiment-name", config["experiment"]["name"],
+            "--output-dir", str(resolved_path),
+            "--seed", str(config["experiment"]["coordinator_seed"]),
+            "--register-timeout", str(config["runtime"]["register_timeout_seconds"]),
+            "--round-timeout", str(config["runtime"]["round_timeout_seconds"]),
+            "--exchange" if config["exchange"]["enabled"] else "--no-exchange",
+            "--save-beds" if config["logging"].get("save_beds", True) else "--no-save-beds",
+        ]
     temps = config["sampling"]["temperatures"]
     n_replicas = int(config["sampling"]["replicas"])
     if len(temps) != n_replicas:

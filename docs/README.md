@@ -10,6 +10,9 @@ Project integration is organized as:
 - `MCMC_implementation/adapters/` — Python wrapper (`run_batch`, energy, temperature, checkpoint)
 - `MCMC_implementation/workers/` — per-replica entry point
 - `cpp_runtime/` — C++/TCP PT coordinator (MVP: temperature exchange)
+- `cpp_state_communication_implementation_plan.md` — **agent handoff** to implement C++ coordinator + optional state blobs
+- `poster_visualization_compilation_plan.md` — which figures to paste on Justin’s poster (dead vs dense ladder pair)
+- `../scripts/setup_local.sh` / `setup_local.ps1` — fast clone → env → synthetic smoke
 - `slurm/` — HiPerGator / SLURM + Apptainer orchestration
 
 Project notes and plans live in this folder:

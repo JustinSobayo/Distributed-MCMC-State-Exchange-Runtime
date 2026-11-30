@@ -75,7 +75,7 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
             "warmup_rounds": 0,
         },
         "exchange": {"enabled": True, "pairing": "neighbor_odd_even"},
-        "logging": {"terminal": True, "log_every_rounds": 1},
+        "logging": {"terminal": True, "log_every_rounds": 1, "save_beds": True},
         "runtime": {
             "coordinator_host": "127.0.0.1",
             "coordinator_port": 5000,
@@ -179,6 +179,8 @@ def validate_pt_config(config: dict[str, Any]) -> dict[str, Any]:
 
     if not isinstance(logging["terminal"], bool):
         raise ValueError("logging.terminal must be a boolean")
+    if not isinstance(logging["save_beds"], bool):
+        raise ValueError("logging.save_beds must be a boolean")
     _int(logging["log_every_rounds"], "logging.log_every_rounds", 1)
 
     if not isinstance(runtime["coordinator_host"], str) or not runtime["coordinator_host"].strip():
@@ -233,6 +235,7 @@ class PTCoordinator:
         self.swap_accepts = 0
         self.swap_attempts_by_edge: dict[str, int] = {}
         self.swap_accepts_by_edge: dict[str, int] = {}
+        self._bed_manifest: dict[str, Any] | None = None
 
     @property
     def ordered_ids(self) -> list[int]:
@@ -368,6 +371,35 @@ class PTCoordinator:
         if len(cold) == 1:
             return cold[0]
         return None
+
+    async def _dump_beds(self, output_dir: Path) -> dict[str, Any]:
+        """Ask each worker to write its current bed under output_dir/beds/."""
+        beds_dir = output_dir / "beds"
+        beds_dir.mkdir(parents=True, exist_ok=True)
+        manifest: dict[str, Any] = {"replicas": {}, "cold_worker": self._cold_worker_id()}
+        for rid in self.ordered_ids:
+            worker = self.workers[rid]
+            path = beds_dir / f"replica_{rid}_bed.npy"
+            reply = await self._command(worker, {"type": "SAVE_BED", "path": str(path)})
+            entry = {
+                "path": reply.get("bed_path", str(path.resolve())),
+                "temperature": float(worker.temperature),
+                "energy": reply.get("energy"),
+                "bed_shape": reply.get("bed_shape"),
+            }
+            manifest["replicas"][str(rid)] = entry
+            if abs(worker.temperature - 1.0) < 1e-12:
+                cold_path = beds_dir / "cold_bed.npy"
+                # Same array on disk under a stable poster-friendly name.
+                await self._command(worker, {"type": "SAVE_BED", "path": str(cold_path)})
+                manifest["cold_bed"] = str(cold_path.resolve())
+                manifest["cold_energy"] = reply.get("energy")
+        (beds_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        self._bed_manifest = manifest
+        if self.config["logging"]["terminal"]:
+            cold = manifest.get("cold_bed")
+            print(f"PT beds saved under {beds_dir}" + (f"  cold={cold}" if cold else ""), flush=True)
+        return manifest
 
     async def _run_round(self, round_index: int) -> dict[str, Any]:
         n_iterations = self.config["sampling"]["batch_n_iterations"]
@@ -560,6 +592,8 @@ class PTCoordinator:
                         flush=True,
                     )
 
+            if self.config["logging"].get("save_beds", True):
+                await self._dump_beds(output_dir)
             for worker in self.workers.values():
                 await self._command(worker, {"type": "SHUTDOWN"})
         finally:
@@ -598,6 +632,7 @@ class PTCoordinator:
                 str(rid): self.workers[rid].temperature for rid in self.ordered_ids
             },
             "cold_worker": self._cold_worker_id(),
+            "beds": self._bed_manifest,
             "science": science_meta.get(self.ordered_ids[0]) if self.ordered_ids else None,
             "resolved_config": self.config,
         }
