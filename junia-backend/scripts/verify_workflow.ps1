@@ -1,6 +1,9 @@
+param([string]$RuntimeDir = $env:MCMC_RUNTIME_DIR)
 $ErrorActionPreference = "Stop"
 $backend = Split-Path $PSScriptRoot -Parent
-$runtime = "C:\Users\Junia Celestin\OneDrive - University of Florida\GLY CURE\justin-runtime-review"
+$runtime = $RuntimeDir
+if (-not $runtime) { $runtime = (Join-Path $backend "..\..\..\justin-runtime-review") }
+$runtime = (Resolve-Path $runtime).Path
 if (-not (Test-Path "$runtime\MCMC_implementation\data\sgs_bed.txt")) { throw "Runtime checkout not found" }
 $inputData = (Resolve-Path "$backend\..\MCMC_implementation\data").Path
 $name = "junia-verify-" + [guid]::NewGuid().ToString("N").Substring(0,8)

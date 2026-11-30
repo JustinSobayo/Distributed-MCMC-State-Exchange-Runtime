@@ -39,10 +39,13 @@ for method, preparation, parameters in [
 ]:
     experiment = request("/experiments", {"preparation_id":preparation["id"],"method":method,"random_seed":20251019,"name":"Automated prototype verification","parameters":parameters})
     run = request(f"/experiments/{experiment['id']}/run", {})
+    assert run["provenance"]["runtime_revision"] != "unavailable", "Runtime revision missing"
+    assert len(run["provenance"]["prepared_netcdf_sha256"]) == 64
     if run["status"] != "completed":
         raise RuntimeError(f"{method} failed: {run}")
     path = f"/experiments/{experiment['id']}/runs/{run['run_id']}"
     assert request(path)["status"] == "completed"
+    assert request(path + "/artifacts/provenance.json")["runtime_revision"] == run["provenance"]["runtime_revision"]
     assert request(f"/experiments/{experiment['id']}/runs")["runs"]
     raw = request(path + "/artifacts/result.nc")
     with xr.open_dataset(io.BytesIO(raw), engine="scipy") as ds:

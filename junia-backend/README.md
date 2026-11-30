@@ -207,3 +207,52 @@ for local PT execution; cluster validation remains pending.
 Run `powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1`
 from this folder to rebuild and verify SGS, single-chain MCMC, and PT through
 HTTP. Existing SGS demo output is required to select the known small test region.
+
+
+## Final prototype handoff
+
+From `junia-backend`, start the scientific API with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_platform.ps1
+```
+
+If the checkout is elsewhere, pass `-RuntimeDir "C:\path\to\runtime"`.
+This starts port 8003; keep the terminal running. Stop with Ctrl+C.
+The runtime path can also be set with the MCMC_RUNTIME_DIR environment variable.
+A fresh machine must build the base and SGS images first, in the order above.
+
+Verify the full workflow with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1
+```
+
+Verification creates fresh experiments and a machine-readable report at
+`generated/workflow_verification.json`. It does not reuse previous successful
+summaries as proof of new execution. The pre-existing small `sgs_demo.nc` provides
+only subset coordinates; actual SGS observations are freshly prepared from CSV.
+
+Each run includes downloadable `provenance.json`: exact runtime checkout revision,
+actual scientific Python source hashes, prepared NetCDF checksum, runtime CSV and
+initial-bed checksums, configuration/request hashes and installed package versions.
+Source hashes describe actual files even when a checkout contains local changes;
+clean/dirty git status is explicitly not assessed. Execution records contain
+start/end timestamps, return code, status, and failure reason where applicable.
+Status updates use a same-directory temporary file and replacement to avoid
+partial JSON reads. Unit tests cover nonzero exits, timeout termination, missing
+summaries, missing artifacts, configuration validation and provenance serialization.
+
+### Demonstration claims
+
+Supported and tested in the recorded workflow: preparation, configuration, SGS,
+single-chain MCMC and local Python PT launch; status retrieval and artifact downloads.
+SGS and single-chain MCMC export final-bed NetCDF and maps. PT exports coordinator
+metrics only. Short smoke runs do not establish mixing, convergence, scientific
+accuracy, performance improvement, or calibrated uncertainty. Scientific source
+metadata review, cluster SLURM execution, authentication, durable background jobs,
+and a user interface remain outside the verified prototype.
+
+Keep generated data out of Git. Preserve the generated verification report and
+run folders separately when handing over or presenting the work. No benchmark
+speedup claim should be based on four proposals or timings excluding setup.

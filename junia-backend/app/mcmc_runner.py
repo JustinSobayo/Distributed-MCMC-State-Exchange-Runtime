@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+from app.provenance import atomic_json, capture_provenance
 from copy import deepcopy
 import hashlib
 from pathlib import Path
@@ -129,7 +131,11 @@ def execute_mcmc(experiment_id):
     request_path.write_text(json.dumps({**experiment, "prepared_file": str(prepared)}, indent=2))
     command = [sys.executable, "-u", str(Path(__file__).with_name("scientific_worker.py")), "--request", str(request_path)]
 
+    provenance = capture_provenance(runtime_dir, prepared, config_path, request_path)
+    atomic_json(folder / "provenance.json", provenance)
     result = {
+        "started_utc": datetime.now(timezone.utc).isoformat(),
+        "provenance": provenance,
         "run_id": run_id,
         "experiment_id": str(experiment_id),
         "status": "running",
@@ -140,7 +146,7 @@ def execute_mcmc(experiment_id):
         ).hexdigest(),
     }
 
-    (folder / "execution.json").write_text(json.dumps(result, indent=2))
+    atomic_json(folder / "execution.json", result)
     try:
         with (folder / "runtime.log").open("w", encoding="utf-8") as log:
             with subprocess.Popen(command, cwd=runtime_dir, stdout=log, stderr=subprocess.STDOUT, start_new_session=(os.name != "nt")) as process:
@@ -160,6 +166,7 @@ def execute_mcmc(experiment_id):
         summary_file = folder / "summary.json"
         if completed.returncode != 0 or not summary_file.is_file():
             result["status"] = "failed"
+            result["error"] = "Scientific process failed or did not produce summary.json; inspect runtime.log"
         else:
             result["summary"] = json.loads(
                 summary_file.read_text(encoding="utf-8")
@@ -169,9 +176,8 @@ def execute_mcmc(experiment_id):
         result["status"] = "failed"
         result["error"] = str(exc)
 
-    (folder / "execution.json").write_text(
-        json.dumps(result, indent=2), encoding="utf-8"
-    )
+    result["finished_utc"] = datetime.now(timezone.utc).isoformat()
+    atomic_json(folder / "execution.json", result)
     return result
 
 
@@ -193,7 +199,7 @@ def get_mcmc_run(experiment_id, run_id):
 
 
 
-ARTIFACTS = {"result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml", "round_metrics.csv", "round_metrics.json", "resolved_launch_config.yaml"}
+ARTIFACTS = {"provenance.json", "result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml", "round_metrics.csv", "round_metrics.json", "resolved_launch_config.yaml"}
 
 
 def run_artifact(experiment_id, run_id, filename):
