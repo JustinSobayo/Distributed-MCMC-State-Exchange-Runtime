@@ -65,6 +65,31 @@ def _colorbar_strip(height: int, *, vmin: float, vmax: float, width: int = 28) -
     return (np.clip(rgba[..., :3], 0, 1) * 255).astype(np.uint8)
 
 
+def _load_font(size: int, *, bold: bool = False) -> ImageFont.ImageFont:
+    candidates = []
+    if bold:
+        candidates.extend(
+            [
+                r"C:\Windows\Fonts\arialbd.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "arialbd.ttf",
+            ]
+        )
+    candidates.extend(
+        [
+            r"C:\Windows\Fonts\arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "arial.ttf",
+        ]
+    )
+    for path in candidates:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
 def plot_pair(
     *,
     dead_dir: Path,
@@ -73,7 +98,7 @@ def plot_pair(
     vmin: float = -2000.0,
     vmax: float = 2000.0,
     data_csv: Path | None = None,
-    panel_w: int = 520,
+    panel_w: int = 720,
 ) -> Path:
     dead = _load_cold_bed(dead_dir)
     dense = _load_cold_bed(dense_dir)
@@ -97,15 +122,14 @@ def plot_pair(
     )
     cbar = Image.fromarray(_colorbar_strip(panel_h, vmin=vmin, vmax=vmax))
 
-    try:
-        font_t = ImageFont.truetype("arial.ttf", 18)
-        font_s = ImageFont.truetype("arial.ttf", 13)
-    except OSError:
-        font_t = font_s = ImageFont.load_default()
+    # Poster-scale type (readable from ~1–2 m on a printed board).
+    font_t = _load_font(52, bold=True)
+    font_s = _load_font(34)
+    font_cbar = _load_font(30)
 
-    pad, gap = 24, 18
-    title_h, label_h, cbar_label_w = 44, 58, 78
-    panel_block = panel_w + 8 + 28 + cbar_label_w
+    pad, gap = 40, 32
+    title_h, label_h, cbar_label_w = 96, 120, 130
+    panel_block = panel_w + 12 + 40 + cbar_label_w
     canvas = Image.new(
         "RGB",
         (pad * 2 + panel_block * 2 + gap, pad * 2 + title_h + panel_h + label_h),
@@ -113,7 +137,7 @@ def plot_pair(
     )
     draw = ImageDraw.Draw(canvas)
     draw.text(
-        (pad, 12),
+        (pad, 22),
         "PT cold-label topography — equal resource, Stancomb (final round)",
         fill=(0, 0, 0),
         font=font_t,
@@ -121,22 +145,24 @@ def plot_pair(
 
     y0 = title_h + pad // 2
     panels = (
-        (pad, dead_img, "Sparse ladder T∈[1, 1.35]  cold bed"),
-        (pad + panel_block + gap, dense_img, "Dense ladder T∈[1, 1.05]  cold bed"),
+        (pad, dead_img, "Sparse ladder T=[1, 1.35]  cold bed"),
+        (pad + panel_block + gap, dense_img, "Dense ladder T=[1, 1.05]  cold bed"),
     )
     for x, img, title in panels:
         canvas.paste(img, (x, y0))
-        canvas.paste(cbar, (x + panel_w + 8, y0))
-        draw.text((x + panel_w + 40, y0), f"{vmax:.0f}", fill=(0, 0, 0), font=font_s)
-        draw.text((x + panel_w + 40, y0 + panel_h - 16), f"{vmin:.0f}", fill=(0, 0, 0), font=font_s)
+        cbar_big = cbar.resize((40, panel_h), Image.NEAREST)
+        canvas.paste(cbar_big, (x + panel_w + 12, y0))
+        tx = x + panel_w + 60
+        draw.text((tx, y0), f"{vmax:.0f}", fill=(0, 0, 0), font=font_cbar)
+        draw.text((tx, y0 + panel_h - 36), f"{vmin:.0f}", fill=(0, 0, 0), font=font_cbar)
         draw.text(
-            (x + panel_w + 40, y0 + panel_h // 2 - 36),
+            (tx, y0 + panel_h // 2 - 60),
             "Bed\nElevation\n[m]",
             fill=(0, 0, 0),
-            font=font_s,
+            font=font_cbar,
         )
         draw.text(
-            (x, y0 + panel_h + 8),
+            (x, y0 + panel_h + 14),
             f"{title}\nx [{xmin:.0f}, {xmax:.0f}] m   y [{ymin:.0f}, {ymax:.0f}] m",
             fill=(0, 0, 0),
             font=font_s,
