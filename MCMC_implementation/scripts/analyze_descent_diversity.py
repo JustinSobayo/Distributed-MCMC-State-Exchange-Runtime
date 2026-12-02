@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""Laloy-style PT vs multi-cold diagnostics: faster descent + exploration diversity.
+"""Justify PT exploration → faster descent vs equal-resource N-cold.
+
+Primary claim test
+------------------
+Does PT cold (T=1 label) reach energy threshold E* in fewer rounds / proposals /
+wall-seconds than matched multi-cold (exchange OFF)?
 
 Reads paired run dirs with round_metrics.json (+ optional beds/snapshots/).
 
 Reports / plots:
   1. Cold energy (PT) vs mean and best of independent cold chains (baseline)
-  2. Time-to-threshold (rounds / proposals) for PT cold, baseline-best, baseline-mean
-  3. Cold-label mobility (PT only): how often the T=1 holder changes
-  4. Optional bed diversity: consecutive cold-bed RMS from periodic snapshots
+  2. Time-to-threshold (rounds / proposals / wall_s) for PT, baseline-best, baseline-mean
+  3. Multi-threshold scan (optional) for robustness of the claim
+  4. Cold-label mobility (PT): hops of the T=1 holder
+  5. Optional bed diversity from periodic snapshots
 
-Example:
+Example (T1.05 four-replica pair already on disk):
   python MCMC_implementation/scripts/analyze_descent_diversity.py \\
-    --pt-dir results/four_replica_stancomb_pt_descent_r2000 \\
-    --baseline-dir results/four_replica_stancomb_baseline_cold_descent_r2000 \\
-    --outfile figures/laloy_descent_diversity.png
+    --pt-dir results/four_replica_stancomb_pt_r2000_T1.05 \\
+    --baseline-dir results/four_replica_stancomb_baseline_cold_r2000_T1.05match \\
+    --thresholds 150000,130000,120000,111000 \\
+    --outfile figures/time_to_threshold_T1.05.png
 """
 
 from __future__ import annotations
@@ -49,11 +56,27 @@ def _batch_proposals(summary: dict[str, Any]) -> int:
     return max(1, batch - 1)  # Niya run(n) → n-1 proposals
 
 
+def _wall_seconds(rows: list[dict[str, Any]]) -> np.ndarray:
+    """Cumulative coordinator wall seconds from per-round t_coord_ms (fallback: zeros)."""
+    ms = []
+    for r in rows:
+        val = r.get("t_coord_ms")
+        if val is None:
+            compute = r.get("t_compute_ms")
+            if isinstance(compute, list) and compute:
+                val = float(np.max(compute))
+            else:
+                val = 0.0
+        ms.append(float(val))
+    return np.cumsum(np.asarray(ms, dtype=float)) / 1000.0
+
+
 def _energy_series(summary: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     exchange = bool(summary.get("exchange_enabled"))
     rounds = np.asarray([int(r["round"]) for r in rows], dtype=int)
     E = np.asarray([r["E"] for r in rows], dtype=float)
     n_rep = E.shape[1]
+    wall_s = _wall_seconds(rows)
 
     if exchange:
         e_cold = np.empty(len(rows), dtype=float)
@@ -71,9 +94,10 @@ def _energy_series(summary: dict[str, Any], rows: list[dict[str, Any]]) -> dict[
         return {
             "exchange": True,
             "rounds": rounds,
+            "wall_s": wall_s,
             "E": E,
             "E_focus": e_cold,
-            "E_mean": e_cold,  # single cold trajectory
+            "E_mean": e_cold,
             "E_best": e_cold,
             "cold_ids": cold_ids,
             "cold_hops": hops,
@@ -81,12 +105,12 @@ def _energy_series(summary: dict[str, Any], rows: list[dict[str, Any]]) -> dict[
             "n_replicas": n_rep,
         }
 
-    # Multi-cold: each column is an independent T=1 chain.
     return {
         "exchange": False,
         "rounds": rounds,
+        "wall_s": wall_s,
         "E": E,
-        "E_focus": E,  # all chains
+        "E_focus": E,
         "E_mean": np.mean(E, axis=1),
         "E_best": np.min(E, axis=1),
         "cold_ids": None,
@@ -101,8 +125,52 @@ def _first_hit(values: np.ndarray, threshold: float) -> int | None:
     return int(hits[0]) if len(hits) else None
 
 
+def _hit_record(
+    series: dict[str, Any],
+    values: np.ndarray,
+    idx: int | None,
+    props_per_round: int,
+) -> dict[str, Any]:
+    if idx is None:
+        return {
+            "round_index": None,
+            "round": None,
+            "proposals": None,
+            "wall_s": None,
+            "hit": False,
+        }
+    return {
+        "round_index": idx,
+        "round": int(series["rounds"][idx]),
+        "proposals": int((idx + 1) * props_per_round),
+        "wall_s": float(series["wall_s"][idx]),
+        "hit": True,
+    }
+
+
+def _speedup(baseline_idx: int | None, pt_idx: int | None) -> float | None:
+    if baseline_idx is None or pt_idx is None:
+        return None
+    # idx is 0-based first hit; use (idx+1) so round-0 hits don't explode ratios.
+    return float((baseline_idx + 1) / (pt_idx + 1))
+
+
+def _verdict(speed_best: float | None, speed_mean: float | None) -> str:
+    """Human-readable claim outcome for the exploration → time justification."""
+    if speed_best is None and speed_mean is None:
+        return "inconclusive: threshold not reached by PT and/or baseline"
+    if speed_best is not None and speed_best > 1.05:
+        return "supported vs baseline-best: PT reaches E* sooner (rounds)"
+    if speed_mean is not None and speed_mean > 1.05:
+        return "supported vs baseline-mean only: PT beats average cold, not best cold"
+    if (speed_best is not None and speed_best < 0.95) or (
+        speed_mean is not None and speed_mean < 0.95
+    ):
+        return "not supported: baseline reaches E* sooner than PT cold"
+    return "tie: PT and baseline reach E* in similar rounds"
+
+
 def _snapshot_rms(run_dir: Path, exchange: bool) -> tuple[np.ndarray, np.ndarray]:
-    """Consecutive snapshot RMS distance for cold (PT) or mean across replicas (baseline)."""
     snap_dir = run_dir / "beds" / "snapshots"
     index_path = snap_dir / "index.jsonl"
     if not index_path.is_file():
@@ -132,10 +200,33 @@ def _snapshot_rms(run_dir: Path, exchange: bool) -> tuple[np.ndarray, np.ndarray
     return np.asarray(rounds, dtype=int), np.asarray(rms, dtype=float)
 
 
+def _threshold_row(
+    pt: dict[str, Any],
+    bl: dict[str, Any],
+    threshold: float,
+    props: int,
+) -> dict[str, Any]:
+    pt_hit = _first_hit(pt["E_focus"], threshold)
+    bl_best_hit = _first_hit(bl["E_best"], threshold)
+    bl_mean_hit = _first_hit(bl["E_mean"], threshold)
+    speed_best = _speedup(bl_best_hit, pt_hit)
+    speed_mean = _speedup(bl_mean_hit, pt_hit)
+    return {
+        "threshold": threshold,
+        "pt": _hit_record(pt, pt["E_focus"], pt_hit, props),
+        "baseline_best": _hit_record(bl, bl["E_best"], bl_best_hit, props),
+        "baseline_mean": _hit_record(bl, bl["E_mean"], bl_mean_hit, props),
+        "speedup_vs_baseline_best": speed_best,
+        "speedup_vs_baseline_mean": speed_mean,
+        "verdict": _verdict(speed_best, speed_mean),
+    }
+
+
 def analyze(
     pt_dir: Path,
     baseline_dir: Path,
     threshold: float | None,
+    thresholds: list[float] | None,
     outfile: Path,
 ) -> dict[str, Any]:
     pt_sum, pt_rows = _load_rows(pt_dir)
@@ -146,49 +237,56 @@ def analyze(
         raise ValueError(f"--pt-dir must be an exchange-on run; got {pt_dir}")
     if bl["exchange"]:
         raise ValueError(f"--baseline-dir must be exchange-off multi-cold; got {baseline_dir}")
-
-    # Default threshold: median of final baseline replica energies (reachable but not trivial).
-    if threshold is None:
-        threshold = float(np.median(bl["E"][-1]))
+    if pt["n_replicas"] != bl["n_replicas"]:
+        raise ValueError(
+            f"replica count mismatch: PT={pt['n_replicas']} baseline={bl['n_replicas']}"
+        )
 
     props = _batch_proposals(pt_sum)
-    pt_hit = _first_hit(pt["E_focus"], threshold)
-    bl_best_hit = _first_hit(bl["E_best"], threshold)
-    bl_mean_hit = _first_hit(bl["E_mean"], threshold)
+    primary = float(np.median(bl["E"][-1])) if threshold is None else float(threshold)
 
-    # Use index into series (0-based round index from metrics).
-    report = {
-        "threshold": threshold,
+    scan_values: list[float] = []
+    if thresholds:
+        scan_values.extend(float(x) for x in thresholds)
+    if primary not in scan_values:
+        scan_values.insert(0, primary)
+    # unique, keep order
+    seen: set[float] = set()
+    ordered: list[float] = []
+    for t in scan_values:
+        if t not in seen:
+            seen.add(t)
+            ordered.append(t)
+
+    primary_row = _threshold_row(pt, bl, primary, props)
+    scan = [_threshold_row(pt, bl, t, props) for t in ordered]
+
+    report: dict[str, Any] = {
+        "claim": (
+            "PT cold reaches energy threshold E* in fewer rounds/proposals/wall-seconds "
+            "than equal-resource N-cold (exchange OFF)."
+        ),
+        "pt_dir": str(pt_dir),
+        "baseline_dir": str(baseline_dir),
+        "n_replicas": int(pt["n_replicas"]),
         "proposals_per_round": props,
-        "pt_time_to_threshold": {
-            "round_index": pt_hit,
-            "proposals": None if pt_hit is None else int(pt_hit * props),
-        },
-        "baseline_best_time_to_threshold": {
-            "round_index": bl_best_hit,
-            "proposals": None if bl_best_hit is None else int(bl_best_hit * props),
-        },
-        "baseline_mean_time_to_threshold": {
-            "round_index": bl_mean_hit,
-            "proposals": None if bl_mean_hit is None else int(bl_mean_hit * props),
-        },
+        "threshold": primary,
+        "pt_time_to_threshold": primary_row["pt"],
+        "baseline_best_time_to_threshold": primary_row["baseline_best"],
+        "baseline_mean_time_to_threshold": primary_row["baseline_mean"],
+        "speedup_vs_baseline_best": primary_row["speedup_vs_baseline_best"],
+        "speedup_vs_baseline_mean": primary_row["speedup_vs_baseline_mean"],
+        "verdict": primary_row["verdict"],
+        "threshold_scan": scan,
         "pt_final_cold_energy": float(pt["E_focus"][-1]),
         "baseline_final_best": float(bl["E_best"][-1]),
         "baseline_final_mean": float(bl["E_mean"][-1]),
         "pt_cold_hops": int(pt["cold_hops"]),
         "pt_unique_cold_workers": int(pt["unique_cold_workers"]),
         "pt_cold_hop_rate": float(pt["cold_hops"] / max(1, len(pt["rounds"]) - 1)),
+        "pt_total_wall_s": float(pt["wall_s"][-1]) if len(pt["wall_s"]) else None,
+        "baseline_total_wall_s": float(bl["wall_s"][-1]) if len(bl["wall_s"]) else None,
     }
-
-    # Speedup vs mean (Laloy-style headline when both hit).
-    if pt_hit is not None and bl_mean_hit is not None and pt_hit > 0:
-        report["speedup_vs_baseline_mean"] = float(bl_mean_hit / pt_hit)
-    else:
-        report["speedup_vs_baseline_mean"] = None
-    if pt_hit is not None and bl_best_hit is not None and pt_hit > 0:
-        report["speedup_vs_baseline_best"] = float(bl_best_hit / pt_hit)
-    else:
-        report["speedup_vs_baseline_best"] = None
 
     pt_snap_r, pt_snap_rms = _snapshot_rms(pt_dir, exchange=True)
     bl_snap_r, bl_snap_rms = _snapshot_rms(baseline_dir, exchange=False)
@@ -200,22 +298,31 @@ def analyze(
     )
 
     outfile.parent.mkdir(parents=True, exist_ok=True)
+    n_cold = bl["n_replicas"]
     fig, axes = plt.subplots(2, 1, figsize=(9.5, 7.5), sharex=False)
 
     ax = axes[0]
-    ax.plot(bl["rounds"], bl["E_mean"], color="#888888", lw=1.6, label="baseline mean (4 cold)")
+    ax.plot(
+        bl["rounds"],
+        bl["E_mean"],
+        color="#888888",
+        lw=1.6,
+        label=f"baseline mean ({n_cold}× cold)",
+    )
     ax.plot(bl["rounds"], bl["E_best"], color="#1f77b4", lw=1.4, label="baseline best")
-    ax.plot(pt["rounds"], pt["E_focus"], color="#d62728", lw=1.8, label="PT cold")
-    ax.axhline(threshold, color="0.35", ls="--", lw=1.0, label=f"threshold={threshold:.4g}")
-    for idx, color, name in (
-        (pt_hit, "#d62728", "PT hit"),
-        (bl_best_hit, "#1f77b4", "best hit"),
-        (bl_mean_hit, "#888888", "mean hit"),
+    ax.plot(pt["rounds"], pt["E_focus"], color="#d62728", lw=1.8, label="PT cold (T=1)")
+    ax.axhline(primary, color="0.35", ls="--", lw=1.0, label=f"E*={primary:.4g}")
+    for series, hit, color in (
+        (pt, primary_row["pt"], "#d62728"),
+        (bl, primary_row["baseline_best"], "#1f77b4"),
+        (bl, primary_row["baseline_mean"], "#888888"),
     ):
+        idx = hit["round_index"]
         if idx is not None:
-            ax.axvline(idx, color=color, ls=":", lw=1.0, alpha=0.7)
-    ax.set_ylabel("energy")
-    ax.set_title("Faster descent: PT cold vs equal-resource multi-cold")
+            ax.axvline(int(series["rounds"][idx]), color=color, ls=":", lw=1.0, alpha=0.7)
+    ax.set_ylabel("energy E")
+    ax.set_xlabel("round")
+    ax.set_title("Time-to-threshold: PT cold vs equal-resource N-cold")
     ax.legend(loc="best", fontsize=8)
     ax.grid(True, alpha=0.25)
 
@@ -230,7 +337,6 @@ def analyze(
         ax.set_title("Exploration diversity (needs save_beds_every_rounds snapshots)")
         ax.legend(loc="best", fontsize=8)
     else:
-        # Mobility proxy when snapshots are absent (works on older runs).
         cold = np.asarray(pt["cold_ids"], dtype=float)
         ax.step(pt["rounds"], cold, where="post", color="#d62728", lw=1.4)
         ax.set_ylabel("cold worker id")
@@ -244,8 +350,9 @@ def analyze(
 
     speed = report["speedup_vs_baseline_mean"]
     fig.suptitle(
-        "Laloy-style PT diagnostics"
-        + (f"  |  speedup vs mean ≈ {speed:.2f}×" if speed is not None else "  |  threshold not dual-hit"),
+        "PT exploration → time-to-E* justification"
+        + (f"  |  speedup vs mean ≈ {speed:.2f}×" if speed is not None else "")
+        + f"\n{report['verdict']}",
         fontsize=11,
     )
     fig.tight_layout()
@@ -257,6 +364,17 @@ def analyze(
     return report
 
 
+def _parse_thresholds(raw: str | None) -> list[float] | None:
+    if not raw:
+        return None
+    out = []
+    for part in raw.split(","):
+        part = part.strip()
+        if part:
+            out.append(float(part))
+    return out or None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pt-dir", type=Path, required=True)
@@ -265,18 +383,31 @@ def main() -> None:
         "--threshold",
         type=float,
         default=None,
-        help="energy threshold for time-to-hit (default: median of baseline final replica energies)",
+        help="primary E* (default: median of baseline final replica energies)",
+    )
+    parser.add_argument(
+        "--thresholds",
+        type=str,
+        default=None,
+        help="comma-separated E* scan, e.g. 150000,130000,120000,111000",
     )
     parser.add_argument(
         "--outfile",
         type=Path,
-        default=REPO_ROOT / "figures" / "laloy_descent_diversity.png",
+        default=REPO_ROOT / "figures" / "time_to_threshold.png",
     )
     args = parser.parse_args()
-    report = analyze(args.pt_dir.resolve(), args.baseline_dir.resolve(), args.threshold, args.outfile.resolve())
+    report = analyze(
+        args.pt_dir.resolve(),
+        args.baseline_dir.resolve(),
+        args.threshold,
+        _parse_thresholds(args.thresholds),
+        args.outfile.resolve(),
+    )
     print(json.dumps(report, indent=2))
     print(f"wrote {args.outfile}")
     print(f"wrote {args.outfile.with_suffix('.json')}")
+    print(f"VERDICT: {report['verdict']}")
 
 
 if __name__ == "__main__":

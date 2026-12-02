@@ -61,6 +61,33 @@ and cold-chain exploration, not a single final number from a toy run.
 Reported in STATUS / metrics as `energy` or `E`. Temperature scales the
 **accept rule**, not the definition of reported \(E\).
 
+### Time-to-threshold (exploration → descent justification)
+
+**Claim to test:** PT cold (\(T=1\)) reaches a chosen energy level \(E^*\) in
+fewer rounds / proposals / wall-seconds than an equal-resource **N-cold**
+run (same replica count, exchange OFF).
+
+This is the operationalization of “better exploration” when endpoint \(E\)
+is already tied: PT may still *get there sooner* by crossing barriers that
+independent cold chains climb slowly.
+
+| Quantity | Definition |
+|----------|------------|
+| Primary \(E^*\) | Explicit `--threshold`, else median of baseline final replica energies |
+| PT hit | First round where cold-label \(E \le E^*\) |
+| Baseline-best hit | First round where \(\min_i E_i \le E^*\) |
+| Baseline-mean hit | First round where \(\mathrm{mean}_i E_i \le E^*\) |
+| Speedup | \((\mathrm{baseline\_hit\_index}+1) / (\mathrm{pt\_hit\_index}+1)\) |
+| Wall to hit | Cumulative \(\sum t_{\mathrm{coord\_ms}}/1000\) through the hit round |
+
+**Supported** means speedup vs baseline-best (or, weaker, vs baseline-mean)
+clearly \(>1\). Endpoint \(E\) alone can look like a tie while this metric
+still favors PT — or the reverse.
+
+Analyzer:
+`MCMC_implementation/scripts/analyze_descent_diversity.py`
+(`--pt-dir`, `--baseline-dir`, optional `--threshold` / `--thresholds`).
+
 ### Local acceptance rate \(a_{\mathrm{local}}\)
 
 Fraction of local proposals accepted in a batch (and optionally cumulative
