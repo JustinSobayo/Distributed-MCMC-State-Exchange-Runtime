@@ -1,3 +1,6 @@
+import math
+
+import numpy as np
 from gstatsMCMC.MCMC import *
 from gstatsMCMC import Topography
 import torch
@@ -235,7 +238,21 @@ class chain_crf_gpu(chain_crf):
         print(f"\n data converted to tensors on {self.device}")
 
         # Tensor Loss helper
-    def _loss_tensor(self, mc_res, mc_region_bool, sigma_denom):
+    @staticmethod
+    def _aggregate_tensor(values, mode):
+        if mode is None:
+            return torch.tensor(0.0, dtype=values.dtype, device=values.device)
+        if mode == "meanabs":
+            return torch.nanmean(torch.abs(values))
+        if mode == "meansquare":
+            return torch.nanmean(values ** 2)
+        if mode == "sumabs":
+            return torch.nansum(torch.abs(values))
+        if mode == "sumsquare":
+            return torch.nansum(values ** 2)
+        raise ValueError(f"unsupported loss aggregation: {mode!r}")
+
+    def _loss_tensor(self, mc_res, bed, mc_region_bool):
         """
             Compute scalar loss values staying on GPU.
 
@@ -244,9 +261,15 @@ class chain_crf_gpu(chain_crf):
             any device synchronisation penalty.
         """
         region_vals = mc_res[mc_region_bool]
-        loss_mc = torch.nansum(region_vals ** 2) / sigma_denom
+        loss_mc = self._aggregate_tensor(region_vals, self.map_func)
+        if self.map_func is not None:
+            loss_mc = loss_mc / (2.0 * self.sigma_mc ** 2)
 
-        loss_data = torch.tensor(0.0, dtype=mc_res.dtype, device=mc_res.device)
+        data_mask = ((self.data_mask == 1) & (self.data_region_mask == 1)).bool()
+        data_values = (bed - self.cond_bed)[data_mask]
+        loss_data = self._aggregate_tensor(data_values, self.diff_func)
+        if self.diff_func is not None:
+            loss_data = loss_data / (2.0 * self.sigma_data ** 2)
         total     = loss_mc + loss_data
         return total, loss_mc, loss_data
 
@@ -261,7 +284,17 @@ class chain_crf_gpu(chain_crf):
         print(f'Device to {self.device}')
         #self.device = torch.device("cpu")
 
-    def run(self, n_iter, RF, only_save_last_bed=False, info_per_iter = 1000, plot=True, progress_bar=True):
+    def run(
+        self,
+        n_iter,
+        RF,
+        rng_seed=None,
+        only_save_last_bed=False,
+        info_per_iter=1000,
+        plot=True,
+        progress_bar=True,
+        temperature=1.0,
+    ):
         """Runs the MCMC sampling chain to generate topography realizations using PyTorch on GPU
 
         Args:
@@ -280,8 +313,17 @@ class chain_crf_gpu(chain_crf):
             resampled_times (np.ndarray): A 2D array counting how many times each grid cell was part of an accepted proposal.
             blocks_cache (np.ndarray): A 2D array logging the location and size `[row, col, height, width]` of the proposed update block at each iteration.
         """
-        # synchronize the random generator with RF object
-        rng = self.rng
+        if rng_seed is None:
+            rng = np.random.default_rng()
+        elif isinstance(rng_seed, int):
+            rng = np.random.default_rng(seed=rng_seed)
+        elif isinstance(rng_seed, np.random.Generator):
+            rng = rng_seed
+        else:
+            raise ValueError("Seed should be an integer, a NumPy Generator, or None")
+        temperature = float(temperature)
+        if not np.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature must be a positive finite float")
         
         if not isinstance(RF, RandField):
             raise TypeError('The argument "RF" has to be an object of the class RandField')
@@ -307,7 +349,6 @@ class chain_crf_gpu(chain_crf):
         mc_region_bool      = (self.mc_region_mask == 1)    
         region_bool         = self.region_mask.bool()        
         grounded_bool       = self.grounded_ice_mask.bool()  
-        sigma_denom         = 2.0 * self.sigma_mc ** 2      
         block_record        = torch.empty(4, dtype=dtype, device=dev)
 
 
@@ -316,7 +357,7 @@ class chain_crf_gpu(chain_crf):
         
         # if the user request to return bed elevation in some sampling locations
         # Sample point trackng
-        track_samples = self.sample_loc is not None
+        track_samples = getattr(self, "sample_loc", None) is not None
         if track_samples:
             sample_loc_t  = self.sample_loc                       # (K, 2) float tensor
             K             = sample_loc_t.shape[0]
@@ -346,7 +387,9 @@ class chain_crf_gpu(chain_crf):
             bed_c, self.surf, self.velx, self.vely, self.dhdt, self.smb, self.resolution
             ) # -> (H, W) tensor
         
-        loss_prev, loss_prev_mc, loss_prev_data = self._loss_tensor(mc_res, mc_region_bool, sigma_denom)
+        loss_prev, loss_prev_mc, loss_prev_data = self._loss_tensor(
+            mc_res, bed_c, mc_region_bool
+        )
 
         #loss_prev_float = float(loss_prev)
         loss_cache_t[0]      = loss_prev
@@ -386,9 +429,6 @@ class chain_crf_gpu(chain_crf):
                             leave=True)
         else:
             iterator   = range(1, n_iter)
-            output_line = tqdm_position + 2
-
-        iter_start_time = time.time()
 
         # Ensure that this is ndarray to ensure no sync from GPU to CPU is happening
         region_mask_np = self.region_mask.cpu().numpy()  
@@ -476,7 +516,9 @@ class chain_crf_gpu(chain_crf):
 
 
             # Compute loss
-            loss_next_val, loss_next_mc, loss_next_data = self._loss_tensor(mc_res_candidate, mc_region_bool, sigma_denom)
+            loss_next_val, loss_next_mc, loss_next_data = self._loss_tensor(
+                mc_res_candidate, bed_next, mc_region_bool
+            )
             loss_next = float(loss_next_val)
             block_thickness   = self.surf[bxmin:bxmax, bymin:bymax] - bed_next[bxmin:bxmax, bymin:bymax]
             
@@ -494,7 +536,7 @@ class chain_crf_gpu(chain_crf):
                 acceptance_rate = 1.0
             else:
                 #delta = loss_prev - loss_next        
-                acceptance_rate = min(1.0, math.exp(loss_prev - loss_next))
+                acceptance_rate = min(1.0, math.exp((loss_prev - loss_next) / temperature))
 
             u = rng.random()                          # Python float from numpy RNG
             if u <= acceptance_rate:
@@ -544,23 +586,6 @@ class chain_crf_gpu(chain_crf):
                         'loss'            : f'{loss_cache_t[i].item():.3e}',
                         'acceptance rate' : f'{accepted_count / (i + 1):.6f}',
                     })
-            else:
-                if i % info_per_iter == 0 or i == 1 or i == n_iter - 1:
-                    move_cursor_to_line(output_line)
-                    clear_line()
-                    progress      = i / (n_iter - 1) * 100
-                    elapsed       = time.time() - iter_start_time
-                    iter_per_sec  = i / elapsed if elapsed > 0 else 0
-                    print(
-                        f'Chain {chain_id}: {progress:.1f}% | i: {i} | '
-                        f'mc loss: {loss_mc_cache_t[i].item():.3e} | '
-                        f'loss: {loss_cache_t[i].item():.3e} | '
-                        f'acc: {accepted_count / (i + 1):.4f} | '
-                        f'it/s: {iter_per_sec:.2f} | '
-                        f'seed: {str(seed)[:6]}',
-                        end=''
-                    )
-                    sys.stdout.flush()
 
             # Calculate acceptance rate for plot
             total_acceptance = (accepted_count / (i + 1)) * 100
@@ -579,7 +604,10 @@ class chain_crf_gpu(chain_crf):
                     ax_acc.set_ylim(0, 100); ax_acc.relim(); ax_acc.autoscale_view()
                     display_handle.update(fig)
         
-        # Transfer to Numpy Arrays -- single operation at the end
+        # Synchronize before reporting completion so coordinator wall time includes
+        # all queued GPU work, then transfer to NumPy in one operation.
+        if dev.type == "cuda":
+            torch.cuda.synchronize(dev)
         loss_mc_cache_np   = loss_mc_cache_t.cpu().numpy()
         loss_data_cache_np = loss_data_cache_t.cpu().numpy()
         loss_cache_np      = loss_cache_t.cpu().numpy()

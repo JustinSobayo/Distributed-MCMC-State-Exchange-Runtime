@@ -1,0 +1,4 @@
+# Install the CUDA-matched torch wheel/module for the target cluster first.
+# HiPerGator commonly provides PyTorch through an environment module/conda env.
+torch>=2.2
+PyYAML>=6.0,<7

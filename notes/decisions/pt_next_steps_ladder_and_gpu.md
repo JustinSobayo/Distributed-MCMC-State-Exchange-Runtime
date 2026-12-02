@@ -34,14 +34,18 @@ Still to do after dual-cold r600 lands:
 Literature anchors: Kone & Kofke / Atchadé (~0.23 neighbor swaps); Vousden–Farr–Mandel (uniform neighbor acceptance / adaptive spacing).  
 Full write-up: `pt_temperature_ladder_literature.md`.
 
-## Phase B — GPU scale-up (engineering)
+## Phase B — GPU scale-up (implemented; HPG validation pending)
 
 **Goal:** Afford longer runs / larger beds once ladder logic is right.
 
-1. Port or enable `science.backend: gpu` path for Stancomb worker batches.
-2. Keep the same protocol (coord listen, workers dial) so multi-node TCP stays valid.
-3. Re-run Phase A ladder at higher `rounds` (e.g. 2k–10k) without changing science conclusions from short CPU pilots.
-4. Profile: batch time, coordinator barrier, swap overhead vs compute.
+1. `science.backend: cuda` now selects the tempered PyTorch `chain_crf_gpu`
+   path (`gpu` is normalized as an alias).
+2. C++ is the sole coordinator; the protocol remains coordinator-listen /
+   workers-dial and is backend-independent.
+3. One GPU per replica is enforced by the launcher. Added matched 2-GPU smoke
+   and 6-GPU r400 Slurm jobs.
+4. HPG validation remains: smoke first, then collect synchronized
+   `t_coord_ms`, time-to-threshold, and swap diagnostics from the 6-GPU pair.
 
 ## Phase C — Adaptive ladder (optional, after N>2 works)
 

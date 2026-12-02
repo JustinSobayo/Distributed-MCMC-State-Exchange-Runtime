@@ -22,7 +22,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from workers.pt_coordinator import load_pt_config  # noqa: E402
+from workers.pt_config import load_pt_config  # noqa: E402
 
 
 def _free_port() -> int:
@@ -60,6 +60,8 @@ def _worker_cmd(
         str(exp["rf_seed"] + replica_id),
         "--problem",
         str(science["problem"]),
+        "--backend",
+        str(science["backend"]),
         "--sigma-mc",
         str(science["sigma_mc"]),
         "--rows",
@@ -79,15 +81,9 @@ def _worker_cmd(
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Run N-replica PT (C++ coordinator by default + Python science workers)."
+        description="Run N-replica PT with the C++ TCP coordinator and Python science workers."
     )
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument(
-        "--coordinator",
-        choices=("python", "cpp"),
-        default="cpp",
-        help="Control plane (default: cpp). Python coordinator remains available for debugging.",
-    )
     parser.add_argument("--cpp-binary", type=Path, default=_ROOT.parent / "cpp_runtime" / "build" / "pt_coordinator")
     args = parser.parse_args(argv)
 
@@ -111,41 +107,40 @@ def main(argv: list[str] | None = None) -> None:
     resolved_yaml.write_text(yaml.safe_dump(config, sort_keys=False))
 
     python = sys.executable
+    from adapters.science_profile import load_science_profile, profile_hash
+
+    binary = args.cpp_binary.resolve()
+    if not binary.is_file():
+        parser.exit(
+            2,
+            f"n-replica-pt: C++ coordinator binary not found: {binary}; "
+            "build it with cmake -S cpp_runtime -B cpp_runtime/build && "
+            "cmake --build cpp_runtime/build\n",
+        )
     coord_cmd = [
-        python,
-        str(_ROOT / "scripts" / "run_pt_coordinator.py"),
-        "--config",
-        str(resolved_yaml),
+        str(binary), "--host", host, "--port", str(port),
+        "--replicas", str(config["sampling"]["replicas"]),
+        "--temperatures", ",".join(map(str, config["sampling"]["temperatures"])),
+        "--rounds", str(config["sampling"]["rounds"]),
+        "--batch-n", str(config["sampling"]["batch_n_iterations"]),
+        "--pairing", config["exchange"]["pairing"],
+        "--problem", config["science"]["problem"],
+        "--data-dir", str(config["science"]["data_dir"]),
+        "--sigma-mc", str(config["science"]["sigma_mc"]),
+        "--experiment-name", config["experiment"]["name"],
+        "--output-dir", str(resolved_path),
+        "--seed", str(config["experiment"]["coordinator_seed"]),
+        "--register-timeout", str(config["runtime"]["register_timeout_seconds"]),
+        "--round-timeout", str(config["runtime"]["round_timeout_seconds"]),
+        "--exchange" if config["exchange"]["enabled"] else "--no-exchange",
+        "--save-beds" if config["logging"].get("save_beds", True) else "--no-save-beds",
+        "--save-beds-every-rounds",
+        str(int(config["logging"].get("save_beds_every_rounds", 0) or 0)),
     ]
-    if args.coordinator == "cpp":
-        from adapters.science_profile import load_science_profile, profile_hash
-        binary = args.cpp_binary.resolve()
-        if not binary.is_file():
-            parser.exit(2, f"n-replica-pt: C++ coordinator binary not found: {binary}\n")
-        coord_cmd = [
-            str(binary), "--host", host, "--port", str(port),
-            "--replicas", str(config["sampling"]["replicas"]),
-            "--temperatures", ",".join(map(str, config["sampling"]["temperatures"])),
-            "--rounds", str(config["sampling"]["rounds"]),
-            "--batch-n", str(config["sampling"]["batch_n_iterations"]),
-            "--pairing", config["exchange"]["pairing"],
-            "--problem", config["science"]["problem"],
-            "--data-dir", str(config["science"]["data_dir"]),
-            "--sigma-mc", str(config["science"]["sigma_mc"]),
-            "--experiment-name", config["experiment"]["name"],
-            "--output-dir", str(resolved_path),
-            "--seed", str(config["experiment"]["coordinator_seed"]),
-            "--register-timeout", str(config["runtime"]["register_timeout_seconds"]),
-            "--round-timeout", str(config["runtime"]["round_timeout_seconds"]),
-            "--exchange" if config["exchange"]["enabled"] else "--no-exchange",
-            "--save-beds" if config["logging"].get("save_beds", True) else "--no-save-beds",
-            "--save-beds-every-rounds",
-            str(int(config["logging"].get("save_beds_every_rounds", 0) or 0)),
-        ]
-        if config["science"]["problem"] == "glacier_crf":
-            coord_cmd.extend(["--profile-hash", profile_hash(load_science_profile(
-                config["science"]["config"], config["science"]["data_dir"]
-            ))])
+    if config["science"]["problem"] == "glacier_crf":
+        coord_cmd.extend(["--profile-hash", profile_hash(load_science_profile(
+            config["science"]["config"], config["science"]["data_dir"]
+        ))])
     temps = config["sampling"]["temperatures"]
     n_replicas = int(config["sampling"]["replicas"])
     if len(temps) != n_replicas:
@@ -165,6 +160,7 @@ def main(argv: list[str] | None = None) -> None:
     if config["logging"]["terminal"]:
         print(
             f"n-replica-pt: replicas={n_replicas} problem={config['science']['problem']} "
+            f"backend={config['science']['backend']} coordinator=cpp "
             f"data_dir={config['science'].get('data_dir')} "
             f"sigma_mc={config['science'].get('sigma_mc')} "
             f"temps={temps} exchange={config['exchange']['enabled']} "
@@ -178,9 +174,30 @@ def main(argv: list[str] | None = None) -> None:
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(_ROOT) if not existing else f"{_ROOT}{os.pathsep}{existing}"
 
+    worker_envs = [dict(env) for _ in range(n_replicas)]
+    if config["science"]["backend"] == "cuda":
+        visible = [item.strip() for item in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if item.strip()]
+        if not visible:
+            parser.exit(
+                2,
+                "n-replica-pt: backend=cuda requires CUDA_VISIBLE_DEVICES; "
+                "allocate one GPU per replica with Slurm\n",
+            )
+        if len(visible) < n_replicas:
+            parser.exit(
+                2,
+                f"n-replica-pt: backend=cuda has {len(visible)} visible GPUs for "
+                f"{n_replicas} replicas (one GPU per replica is required)\n",
+            )
+        for replica_id, worker_env in enumerate(worker_envs):
+            worker_env["CUDA_VISIBLE_DEVICES"] = visible[replica_id]
+
     coord = subprocess.Popen(coord_cmd, cwd=str(_ROOT), env=env)
     time.sleep(0.4)
-    workers = [subprocess.Popen(cmd, cwd=str(_ROOT), env=env) for cmd in worker_cmds]
+    workers = [
+        subprocess.Popen(cmd, cwd=str(_ROOT), env=worker_env)
+        for cmd, worker_env in zip(worker_cmds, worker_envs, strict=True)
+    ]
     codes = []
     try:
         codes.append(coord.wait())

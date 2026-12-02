@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REPO = _ROOT.parent
@@ -18,7 +17,7 @@ from workers.problem_factory import (  # noqa: E402
     science_fingerprint,
     science_metadata,
 )
-from workers.pt_coordinator import PTCoordinator, load_pt_config, validate_pt_config  # noqa: E402
+from workers.pt_config import load_pt_config, validate_pt_config  # noqa: E402
 from workers.replica_worker import ReplicaWorkerConfig, build_worker  # noqa: E402
 
 _CSV = DEFAULT_DATA_DIR / "StancombWillsDataGridded.csv"
@@ -92,57 +91,17 @@ class ProblemFactoryTests(unittest.TestCase):
         self.assertEqual(meta["sigma_mc"], 3.0)
 
 
-class CoordinatorFingerprintTests(unittest.TestCase):
-    def _coord(self, problem: str = "stancomb") -> PTCoordinator:
-        if problem == "stancomb":
-            cfg = validate_pt_config(
-                {
-                    "science": {
-                        "problem": "stancomb",
-                        "data_dir": str(DEFAULT_DATA_DIR),
-                        "sigma_mc": 3.0,
-                    },
-                    "exchange": {"enabled": False},
-                    "sampling": {"temperatures": [1.0, 1.0], "rounds": 1, "batch_n_iterations": 3},
-                    "logging": {"terminal": False},
-                }
-            )
-        else:
-            cfg = validate_pt_config(
-                {
-                    "science": {"problem": "synthetic"},
-                    "exchange": {"enabled": True},
-                    "logging": {"terminal": False},
-                }
-            )
-        return PTCoordinator(cfg)
-
-    def test_mismatch_problems_halt(self):
-        coord = self._coord("synthetic")
-        reader = MagicMock()
-        writer = MagicMock()
-        from workers.pt_coordinator import WorkerConn
-
-        coord.workers[0] = WorkerConn(
-            0, reader, writer, 1.0,
-            {"problem": "synthetic", "bed_shape": [24, 24], "data_dir": None, "sigma_mc": None},
-        )
-        coord.workers[1] = WorkerConn(
-            1, reader, writer, 1.0,
-            {"problem": "stancomb", "bed_shape": [500, 500], "data_dir": "/x", "sigma_mc": 3.0},
-        )
-        with self.assertRaises(RuntimeError):
-            coord._assert_matching_science()
-
-    def test_matching_synthetic_ok(self):
-        coord = self._coord("synthetic")
-        from workers.pt_coordinator import WorkerConn
-
-        meta = {"problem": "synthetic", "bed_shape": [24, 24], "data_dir": None, "sigma_mc": None}
-        coord.workers[0] = WorkerConn(0, MagicMock(), MagicMock(), 1.0, meta)
-        coord.workers[1] = WorkerConn(1, MagicMock(), MagicMock(), 2.0, dict(meta))
-        out = coord._assert_matching_science()
-        self.assertEqual(science_fingerprint(out), science_fingerprint(meta))
+class ScienceFingerprintTests(unittest.TestCase):
+    def test_backend_is_part_of_fingerprint(self):
+        base = {
+            "problem": "synthetic",
+            "bed_shape": [24, 24],
+            "data_dir": None,
+            "sigma_mc": None,
+            "backend": "cpu",
+        }
+        cuda = {**base, "backend": "cuda"}
+        self.assertNotEqual(science_fingerprint(base), science_fingerprint(cuda))
 
 
 @unittest.skipUnless(_HAS_DATA, "Stancomb CSV/sgs_bed not present")

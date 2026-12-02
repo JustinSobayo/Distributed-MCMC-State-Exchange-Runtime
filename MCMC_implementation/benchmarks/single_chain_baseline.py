@@ -97,10 +97,10 @@ def _validated_config(config: dict[str, Any]) -> dict[str, Any]:
     exp["rf_seed"] = _integer(exp.get("rf_seed", seed + 1), "experiment.rf_seed")
     if not isinstance(exp["name"], str) or not exp["name"].strip():
         raise ValueError("experiment.name must be a nonempty string")
+    if science["backend"] == "gpu":
+        science["backend"] = "cuda"
     if science["backend"] not in ("cpu", "cuda"):
         raise ValueError("science.backend must be cpu or cuda")
-    if science["backend"] == "cuda":
-        raise ValueError("CUDA baseline is not wired to the adapter yet; use backend: cpu")
     if science["problem"] not in ("synthetic", "stancomb"):
         raise ValueError("science.problem must be synthetic or stancomb")
     if science["config"] is not None:
@@ -191,6 +191,13 @@ def run_baseline(config_path: Path | str, *, output_dir: Path | str | None = Non
     from adapters.topography_mcmc_adapter import TopographyMCMCAdapter, build_synthetic_crf_pair
 
     exp, science, sampling, logging = (config[k] for k in ("experiment", "science", "sampling", "logging"))
+    if science["backend"] == "cuda":
+        try:
+            import torch
+        except ImportError as exc:
+            raise RuntimeError("backend=cuda requires PyTorch") from exc
+        if not torch.cuda.is_available():
+            raise RuntimeError("backend=cuda requested but torch.cuda.is_available() is false")
     # Both proposal RNG streams are explicit; no global seed is needed.
     # The scientific constructors print usage instructions unconditionally.
     # Keep the CLI output limited to the stable benchmark metrics lines.
@@ -202,6 +209,7 @@ def run_baseline(config_path: Path | str, *, output_dir: Path | str | None = Non
                 resolution=science["resolution"],
                 chain_seed=exp["rng_seed"],
                 rf_seed=exp["rf_seed"],
+                backend=science["backend"],
             )
         else:
             chain, rf = build_stancomb_crf_pair(
@@ -209,6 +217,7 @@ def run_baseline(config_path: Path | str, *, output_dir: Path | str | None = Non
                 sigma_mc=science["sigma_mc"],
                 chain_seed=exp["rng_seed"],
                 rf_seed=exp["rf_seed"],
+                backend=science["backend"],
             )
     adapter = TopographyMCMCAdapter()
     adapter.initialize(chain, rf, rng_seed=exp["rng_seed"], temperature=1.0)

@@ -7,7 +7,7 @@ experiment:
   coordinator_seed: 20251118     # Swap-decision RNG
 science:
   problem: glacier_crf           # Generic T3-style builder; synthetic/stancomb also available
-  backend: cpu                   # CUDA PT is not wired
+  backend: cpu                   # cpu | cuda (CUDA requires one GPU per replica)
   config: MCMC_implementation/data/my_glacier/science_profile.yaml # Profile path, repo-relative or absolute
   data_dir: MCMC_implementation/data/my_glacier # CSV and initial bed directory
   sigma_mc: 3.0                  # Positive fallback; profile loss.sigma_mc wins

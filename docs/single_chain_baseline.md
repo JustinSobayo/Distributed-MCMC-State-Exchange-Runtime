@@ -65,8 +65,10 @@ python -m unittest discover -s MCMC_implementation/tests \
 python -m pytest MCMC_implementation/tests
 ```
 
-`backend: cuda` still fails explicitly until wired. `problem: stancomb` loads the
-T3-equivalent builder (`adapters/stancomb_crf.py`) with fixed T3 variogram
+`backend: cuda` runs the same baseline contract through the tempered PyTorch
+CRF implementation and requires a CUDA-enabled PyTorch environment.
+`problem: stancomb` loads the T3-equivalent builder
+(`adapters/stancomb_crf.py`) with fixed T3 variogram
 parameters and `sigma_mc: 3`. Grid shape comes from the CSV, not YAML
 `rows`/`cols`. Use the same metrics protocol for later PT comparisons on
 Stancomb. Coordinator and swaps are outside this deliverable.

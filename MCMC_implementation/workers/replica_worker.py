@@ -36,6 +36,7 @@ class ReplicaWorkerConfig:
     cols: int = 24
     resolution: float = 500.0
     science_config: str | None = None
+    backend: str = "cpu"
 
 
 class ReplicaWorker:
@@ -146,6 +147,13 @@ class ReplicaWorker:
 
 
 def build_worker(config: ReplicaWorkerConfig) -> ReplicaWorker:
+    if config.backend == "cuda":
+        try:
+            import torch
+        except ImportError as exc:
+            raise RuntimeError("backend=cuda requires PyTorch") from exc
+        if not torch.cuda.is_available():
+            raise RuntimeError("backend=cuda requested but torch.cuda.is_available() is false")
     chain, rf = build_replica_chain(
         config.problem,
         rf_seed=config.rf_seed,
@@ -156,6 +164,7 @@ def build_worker(config: ReplicaWorkerConfig) -> ReplicaWorker:
         cols=config.cols,
         resolution=config.resolution,
         science_config=config.science_config,
+        backend=config.backend,
     )
     adapter = TopographyMCMCAdapter()
     adapter.initialize(chain, rf, rng_seed=config.rng_seed, temperature=config.temperature)
@@ -165,6 +174,7 @@ def build_worker(config: ReplicaWorkerConfig) -> ReplicaWorker:
         data_dir=config.data_dir,
         sigma_mc=config.sigma_mc,
         science_config=config.science_config,
+        backend=config.backend,
     )
     return ReplicaWorker(config, adapter, science)
 
@@ -184,6 +194,7 @@ def parse_args(argv: list[str] | None = None) -> ReplicaWorkerConfig:
     parser.add_argument("--rng-seed", type=int, default=0)
     parser.add_argument("--rf-seed", type=int, default=1)
     parser.add_argument("--problem", choices=("synthetic", "stancomb", "glacier_crf"), default="synthetic")
+    parser.add_argument("--backend", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--science-config", help="Glacier CRF science profile YAML")
     parser.add_argument("--data-dir", default=None, help="Stancomb data directory (repo-relative OK)")
     parser.add_argument("--sigma-mc", type=float, default=3.0)
@@ -215,6 +226,7 @@ def parse_args(argv: list[str] | None = None) -> ReplicaWorkerConfig:
         cols=args.cols,
         resolution=args.resolution,
         science_config=args.science_config,
+        backend=args.backend,
     )
 
 

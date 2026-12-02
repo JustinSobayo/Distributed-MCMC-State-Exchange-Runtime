@@ -11,7 +11,9 @@ from .science_profile import load_science_profile
 from .stancomb_crf import resolve_data_dir
 
 
-def build_glacier_crf_pair(*, data_dir, science_config, rf_seed=1, chain_seed=0):
+def build_glacier_crf_pair(
+    *, data_dir, science_config, rf_seed=1, chain_seed=0, backend="cpu"
+):
     profile = load_science_profile(science_config, data_dir)
     root = resolve_data_dir(data_dir)
     frame = pd.read_csv(root / profile["files"]["gridded_csv"])
@@ -35,8 +37,13 @@ def build_glacier_crf_pair(*, data_dir, science_config, rf_seed=1, chain_seed=0)
     initial_bed = np.where((surface - initial_bed <= 0) & mask, surface - 1, initial_bed)
     cond_bed = np.where(mask, grid("bed"), grid("bedmap_bed"))
     region = grid("highvel_mask") if profile["region"]["use_highvel_mask"] else np.ones(shape)
-    chain = MCMC.chain_crf(xx, yy, initial_bed, surface, grid("velx"), grid("vely"),
-                           grid("dhdt"), grid("smb"), cond_bed, ~np.isnan(cond_bed), mask, resolution)
+    chain_class = MCMC.chain_crf
+    if backend == "cuda":
+        from gstatsMCMC.MCMC_gpu import chain_crf_gpu
+
+        chain_class = chain_crf_gpu
+    chain = chain_class(xx, yy, initial_bed, surface, grid("velx"), grid("vely"),
+                        grid("dhdt"), grid("smb"), cond_bed, ~np.isnan(cond_bed), mask, resolution)
     chain.set_update_region(bool(profile["region"]["use_highvel_mask"]), region)
     loss = profile["loss"]
     chain.set_loss_type(map_func=loss["map_func"], sigma_mc=float(loss["sigma_mc"]),

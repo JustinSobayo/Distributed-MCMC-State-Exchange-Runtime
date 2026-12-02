@@ -63,6 +63,14 @@ def _n_replicas(summary: dict[str, Any], rows: list[dict[str, Any]]) -> int:
     return int(summary.get("replicas") or 0)
 
 
+def _backend(summary: dict[str, Any]) -> str:
+    science = summary.get("science") or {}
+    if science.get("backend"):
+        return str(science["backend"])
+    config = summary.get("resolved_config") or {}
+    return str((config.get("science") or {}).get("backend") or "unknown")
+
+
 def report(baseline_dir: Path, pt_dir: Path) -> dict[str, Any]:
     bl_sum, bl_rows = _load(baseline_dir)
     pt_sum, pt_rows = _load(pt_dir)
@@ -81,6 +89,9 @@ def report(baseline_dir: Path, pt_dir: Path) -> dict[str, Any]:
             f"round count mismatch: baseline={len(bl_rows)} pt={len(pt_rows)} "
             "(equal-budget wall compare requires matched rounds)"
         )
+    bl_backend, pt_backend = _backend(bl_sum), _backend(pt_sum)
+    if bl_backend != pt_backend:
+        raise ValueError(f"backend mismatch: baseline={bl_backend} pt={pt_backend}")
 
     bl_wall = _wall_s(bl_rows)
     pt_wall = _wall_s(pt_rows)
@@ -96,6 +107,7 @@ def report(baseline_dir: Path, pt_dir: Path) -> dict[str, Any]:
         "pt_dir": str(pt_dir),
         "n_replicas": bl_n,
         "rounds": len(bl_rows),
+        "backend": bl_backend,
         "baseline_wall_s": round(bl_wall, 3),
         "pt_wall_s": round(pt_wall, 3),
         "saved_s": round(saved, 3),

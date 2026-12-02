@@ -33,7 +33,8 @@
 ### In progress / prepared but not finished
 
 - Local YAMLs already set for a longer matched pair: **`batch_n_iterations: 101`, `rounds: 200`** → `…_r200` output dirs (edit may still need to be mirrored on HPG via nano / pull).
-- GPU Stancomb / CUDA path exists in the broader Niya tree but is **not** plugged into the two-replica launcher yet (`backend: cpu` in current YAMLs).
+- GPU Stancomb / CUDA is wired through `science.backend: cuda` to the tempered
+  PyTorch chain; matched 2-GPU and 6-GPU C++-coordinator jobs are ready for HPG validation.
 - Energy-trace figure pipeline from `benchmark_figures_implementation_plan.md` **not implemented** yet.
 - Time-breakdown figure **blocked** on worker/barrier split timers (do not start yet).
 

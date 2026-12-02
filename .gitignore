@@ -6,6 +6,8 @@ stancomb_wills_pt_platform_implementation_spec.md
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.testdeps/
+.mplconfig/
 .venv/
 venv/
 

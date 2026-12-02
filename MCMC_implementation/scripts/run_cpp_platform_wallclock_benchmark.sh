@@ -82,7 +82,6 @@ run_one () {
   t0="$(date +%s)"
   "${PY}" MCMC_implementation/scripts/run_two_replica_pt.py \
     --config "$cfg" \
-    --coordinator cpp \
     --cpp-binary "${CPP_BINARY}" \
     2>&1 | tee -a "$LOG"
   t1="$(date +%s)"

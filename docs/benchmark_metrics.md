@@ -42,6 +42,11 @@ round): how long you waited, not “CPU seconds × cores.”
 Use wall time for **cost**. Compare science under a **fixed proposal budget**
 (or a declared equal wall budget) so faster machines do not fake “better MCMC.”
 
+For CUDA runs, each worker synchronizes its device before returning `STATUS`.
+Thus cumulative `sum(t_coord_ms)/1000` includes completed GPU work, the worker
+barrier, and TCP swap/control overhead. Compare GPU PT only against a matched
+GPU N-cold allocation with one GPU per replica.
+
 ### Proposal budget
 
 Number of Metropolis–Hastings **proposals attempted** (Niya `run(n)` attempts

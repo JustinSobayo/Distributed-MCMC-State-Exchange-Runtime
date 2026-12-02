@@ -1,0 +1,35 @@
+# Matched two-GPU cold control for two_replica_stancomb_pt_cuda_smoke.yaml.
+experiment:
+  name: two_replica_stancomb_baseline_cold_cuda_smoke
+  seed: 20251019
+  rng_seed: 20251019
+  rf_seed: 20251020
+  coordinator_seed: 20251118
+science:
+  problem: stancomb
+  backend: cuda
+  config: null
+  data_dir: MCMC_implementation/data
+  sigma_mc: 3.0
+  rows: 24
+  cols: 24
+  resolution: 500.0
+sampling:
+  replicas: 2
+  temperatures: [1.0, 1.0]
+  batch_n_iterations: 101
+  rounds: 40
+  warmup_rounds: 0
+exchange:
+  enabled: false
+  pairing: two_replica
+logging:
+  terminal: true
+  log_every_rounds: 5
+  save_beds: true
+runtime:
+  coordinator_host: 127.0.0.1
+  coordinator_port: 0
+  round_timeout_seconds: 3600
+  register_timeout_seconds: 1800
+  output_dir: results/two_replica_stancomb_baseline_cold_cuda_smoke_r40

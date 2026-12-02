@@ -22,6 +22,7 @@ def build_replica_chain(
     cols: int = 24,
     resolution: float = 500.0,
     science_config: str | Path | None = None,
+    backend: str = "cpu",
 ):
     """Return ``(chain_crf, RandField)`` for the configured scientific problem."""
     if problem == "synthetic":
@@ -31,6 +32,7 @@ def build_replica_chain(
             resolution=resolution,
             chain_seed=chain_seed,
             rf_seed=rf_seed,
+            backend=backend,
         )
     if problem == "stancomb":
         return build_stancomb_crf_pair(
@@ -38,12 +40,14 @@ def build_replica_chain(
             sigma_mc=sigma_mc,
             chain_seed=chain_seed,
             rf_seed=rf_seed,
+            backend=backend,
         )
     if problem == "glacier_crf":
         if not science_config or not data_dir:
             raise ValueError("glacier_crf requires science.config and science.data_dir")
         return build_glacier_crf_pair(data_dir=data_dir, science_config=science_config,
-                                      chain_seed=chain_seed, rf_seed=rf_seed)
+                                      chain_seed=chain_seed, rf_seed=rf_seed,
+                                      backend=backend)
     raise ValueError(f"unsupported science.problem: {problem!r}")
 
 
@@ -54,6 +58,7 @@ def science_metadata(
     data_dir: str | Path | None,
     sigma_mc: float,
     science_config: str | Path | None = None,
+    backend: str = "cpu",
 ) -> dict[str, Any]:
     """Fields included in REGISTER so the coordinator can fingerprint workers."""
     bed = getattr(chain, "initial_bed", None)
@@ -73,6 +78,7 @@ def science_metadata(
         "bed_shape": [int(bed.shape[0]), int(bed.shape[1])],
         "data_dir": resolved_dir,
         "sigma_mc": sigma,
+        "backend": backend,
     }
     if problem == "glacier_crf":
         metadata["profile_hash"] = profile_hash(profile)
@@ -92,4 +98,5 @@ def science_fingerprint(meta: dict[str, Any]) -> tuple[Any, ...]:
         meta.get("data_dir"),
         meta.get("sigma_mc"),
         meta.get("profile_hash"),
+        meta.get("backend"),
     )

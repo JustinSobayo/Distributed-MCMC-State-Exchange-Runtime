@@ -46,7 +46,7 @@ class MetricsTests(unittest.TestCase):
             {"sampling": {"batch_n_iterations": 1}},
             {"sampling": {"batch_n_iterations": 3.5}},
             {"sampling": {"budget_mode": "wall_clock"}},
-            {"science": {"backend": "cuda"}},
+            {"science": {"backend": "tpu"}},
             {"science": {"problem": "glacier"}},
             {"science": {"config": "unused.yaml"}},
             {"science": {"sigma_mc": 0}},

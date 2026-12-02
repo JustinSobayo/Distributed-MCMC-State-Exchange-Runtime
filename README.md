@@ -205,9 +205,11 @@ python MCMC_implementation/scripts/plot_pt_cold_beds.py \
   --outfile assets/poster/pt_cold_beds_dead_vs_dense.png
 ```
 
-### C++ coordinator (default)
+### C++ coordinator
 
-Build once on Linux / HiPerGator, then launch configs normally (launcher defaults to `--coordinator cpp`):
+Build once on Linux / HiPerGator, then launch configs normally. The C++ TCP
+coordinator is the only supported control plane; Python workers own the
+scientific CPU/CUDA chains.
 
 ```bash
 cmake -S cpp_runtime -B cpp_runtime/build -DCMAKE_BUILD_TYPE=Release
@@ -217,7 +219,9 @@ python MCMC_implementation/scripts/run_two_replica_pt.py \
   --config MCMC_implementation/configs/two_replica_pt_synthetic.yaml
 ```
 
-Use `--coordinator python` only for debugging. Descent / diversity campaign YAMLs use `logging.save_beds_every_rounds` (C++ `--save-beds-every-rounds`).
+Set `science.backend: cuda` for GPU PT; allocate one visible GPU per replica.
+See [`docs/gpu_pt.md`](docs/gpu_pt.md). Descent/diversity campaign YAMLs use
+`logging.save_beds_every_rounds` (C++ `--save-beds-every-rounds`).
 
 ---
 
@@ -230,7 +234,7 @@ Distributed-MCMC-State-Exchange-Runtime/
 ├── MCMC_implementation/
 │   ├── environment.yml
 │   ├── adapters/              # Topography adapter, glacier_crf, science_profile, Stancomb builder
-│   ├── workers/               # replica_worker, pt_coordinator, protocol
+│   ├── workers/               # replica_worker, pt_config, protocol
 │   ├── configs/               # PT YAMLs + profiles/ (science_profile_template, stancomb_t3)
 │   ├── scripts/               # launcher, plotters, campaigns
 │   ├── gstatsMCMC/            # Live tempered science package (derived from geostatisticalMCMC)

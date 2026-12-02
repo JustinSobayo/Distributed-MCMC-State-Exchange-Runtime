@@ -9,12 +9,16 @@ import tempfile
 from pathlib import Path
 
 import yaml
+import pytest
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REPO = _ROOT.parent
+_CPP_BINARY = _REPO / "cpp_runtime" / "build" / "pt_coordinator"
 
 
 def test_two_replica_pt_launcher_smoke():
+    if not _CPP_BINARY.is_file():
+        pytest.skip("build the C++ coordinator first")
     with tempfile.TemporaryDirectory(prefix="pt_smoke_") as tmp:
         output_dir = Path(tmp) / "out"
         config = {
@@ -58,8 +62,8 @@ def test_two_replica_pt_launcher_smoke():
                 str(_ROOT / "scripts" / "run_two_replica_pt.py"),
                 "--config",
                 str(config_path),
-                "--coordinator",
-                "python",
+                "--cpp-binary",
+                str(_CPP_BINARY),
             ],
             cwd=str(_ROOT),
             capture_output=True,
@@ -84,7 +88,7 @@ def test_two_replica_pt_launcher_smoke():
 
 def test_validate_cold_baseline_allows_two_ones():
     sys.path.insert(0, str(_ROOT))
-    from workers.pt_coordinator import validate_pt_config
+    from workers.pt_config import validate_pt_config
 
     config = validate_pt_config(
         {
@@ -110,7 +114,7 @@ def test_neighbor_pairs_odd_even():
 
 def test_validate_four_replica_pt_config():
     sys.path.insert(0, str(_ROOT))
-    from workers.pt_coordinator import validate_pt_config
+    from workers.pt_config import validate_pt_config
 
     config = validate_pt_config(
         {
@@ -128,6 +132,8 @@ def test_validate_four_replica_pt_config():
 
 
 def test_four_replica_pt_launcher_smoke():
+    if not _CPP_BINARY.is_file():
+        pytest.skip("build the C++ coordinator first")
     with tempfile.TemporaryDirectory(prefix="pt4_smoke_") as tmp:
         output_dir = Path(tmp) / "out"
         config = {
@@ -171,8 +177,8 @@ def test_four_replica_pt_launcher_smoke():
                 str(_ROOT / "scripts" / "run_two_replica_pt.py"),
                 "--config",
                 str(config_path),
-                "--coordinator",
-                "python",
+                "--cpp-binary",
+                str(_CPP_BINARY),
             ],
             cwd=str(_ROOT),
             capture_output=True,

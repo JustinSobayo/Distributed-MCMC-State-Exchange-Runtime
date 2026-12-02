@@ -30,7 +30,7 @@ def test_cpp_coordinator_two_python_replicas(tmp_path: Path) -> None:
     config_path.write_text(yaml.safe_dump(config))
     completed = subprocess.run(
         [sys.executable, str(ROOT / "MCMC_implementation/scripts/run_two_replica_pt.py"),
-         "--config", str(config_path), "--coordinator", "cpp", "--cpp-binary", str(binary)],
+         "--config", str(config_path), "--cpp-binary", str(binary)],
         cwd=ROOT, capture_output=True, text=True, timeout=180,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -39,4 +39,5 @@ def test_cpp_coordinator_two_python_replicas(tmp_path: Path) -> None:
     assert summary["rounds"] == len(rounds) == 2
     assert summary["replicas"] == 2
     assert summary["swap_attempts"] == 2
+    assert summary["science"]["backend"] == "cpu"
     assert all(len(record["E"]) == 2 for record in rounds)

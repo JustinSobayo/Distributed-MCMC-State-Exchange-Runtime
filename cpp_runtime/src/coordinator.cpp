@@ -184,7 +184,8 @@ int run_coordinator(const Options& opt) {
     if (id < 0 || id >= opt.replicas || workers.count(id) || temp <= 0) throw std::runtime_error("invalid or duplicate replica id/temperature");
     json science = { {"problem", reg.value("problem", json(nullptr))}, {"bed_shape", reg.value("bed_shape", json(nullptr))},
                      {"data_dir", reg.value("data_dir", json(nullptr))}, {"sigma_mc", reg.value("sigma_mc", json(nullptr))},
-                     {"profile_hash", reg.value("profile_hash", json(nullptr))} };
+                     {"profile_hash", reg.value("profile_hash", json(nullptr))},
+                     {"backend", reg.value("backend", "cpu")} };
     if (!science["problem"].is_string() || science["problem"] != opt.problem || !science["bed_shape"].is_array() ||
         science["bed_shape"].size() != 2) throw std::runtime_error("invalid science fingerprint");
     for (const auto& axis : science["bed_shape"]) if (!axis.is_number_integer() || axis.get<int>() < 1) throw std::runtime_error("invalid bed shape");

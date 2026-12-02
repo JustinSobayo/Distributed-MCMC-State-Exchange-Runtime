@@ -133,10 +133,15 @@ class TopographyMCMCAdapter:
         accepted = int(np.sum(steps_arr[1:]))
         self._current_bed = np.array(bed_c, copy=True)
         self.chain.initial_bed = np.array(bed_c, copy=True)
-        # Recompute energy from the final bed. Niya's run() updates mass-conservation
-        # residuals incrementally; batch boundaries recompute from scratch, so the
-        # cached loss[-1] can drift slightly even when beds match bit-for-bit.
-        self._refresh_energy_from_bed()
+        # CPU recomputes from the final bed to avoid incremental-cache drift.
+        # GPU chain state stays as device tensors, so use its synchronized final
+        # loss caches rather than forcing a second host/device calculation.
+        if hasattr(self.chain, "device"):
+            self._energy = float(np.asarray(loss)[-1])
+            self._energy_mc = float(np.asarray(loss_mc)[-1])
+            self._energy_data = float(np.asarray(loss_data)[-1])
+        else:
+            self._refresh_energy_from_bed()
         self._proposals_completed += proposals
         self._accepted_completed += accepted
         self._accepted_this_batch = accepted
@@ -235,7 +240,7 @@ class TopographyMCMCAdapter:
         self._attempted_this_batch = 0
         self._rng.bit_generator.state = deepcopy(ckpt["chain_rng_state"])
         self.rf.rng.bit_generator.state = deepcopy(ckpt["rf_rng_state"])
-        if self._current_bed is not None:
+        if self._current_bed is not None and not hasattr(self.chain, "device"):
             self._refresh_energy_from_bed()
 
     # Optional physical state path (not required for MVP temperature-exchange PT)
@@ -317,6 +322,7 @@ def build_synthetic_crf_pair(
     resolution: float = 500.0,
     chain_seed: int = 0,
     rf_seed: int = 1,
+    backend: str = "cpu",
 ):
     """
     Build a tiny configured (chain_crf, RandField) pair for local unit tests.
@@ -340,7 +346,12 @@ def build_synthetic_crf_pair(
     data_mask = np.zeros_like(initial_bed)
     data_mask[::4, ::4] = 1
 
-    chain = MCMC.chain_crf(
+    chain_class = MCMC.chain_crf
+    if backend == "cuda":
+        from gstatsMCMC.MCMC_gpu import chain_crf_gpu
+
+        chain_class = chain_crf_gpu
+    chain = chain_class(
         xx,
         yy,
         initial_bed,

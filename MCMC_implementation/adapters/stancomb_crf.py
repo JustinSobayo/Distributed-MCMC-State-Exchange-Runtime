@@ -110,6 +110,7 @@ def build_stancomb_crf_pair(
     chain_seed: int = 0,
     rf_seed: int = 1,
     variogram_params: tuple[float, float, float, float] = T3_VARIOGRAM_PARAMS,
+    backend: str = "cpu",
 ):
     """Return a configured ``(chain_crf, RandField)`` matching Bakari T3 setup.
 
@@ -120,7 +121,12 @@ def build_stancomb_crf_pair(
     resolution = float(maps["resolution"])
     range_, _sill, smoothness, _nugget = (float(x) for x in variogram_params)
 
-    chain = MCMC.chain_crf(
+    chain_class = MCMC.chain_crf
+    if backend == "cuda":
+        from gstatsMCMC.MCMC_gpu import chain_crf_gpu
+
+        chain_class = chain_crf_gpu
+    chain = chain_class(
         maps["xx"],
         maps["yy"],
         maps["sgs_bed"],
