@@ -1,6 +1,5 @@
-<p align="center">
-  <img src="assets/readme/logo.png" alt="Gator Glaciology logo" width="180"/>
-</p>
+[FINAL_POSTER.pdf](https://github.com/user-attachments/files/35815967/FINAL_POSTER.pdf)
+
 
 # Distributed MCMC State-Exchange Runtime
 
