@@ -4,10 +4,11 @@ from __future__ import annotations
 
 
 def neighbor_pairs(n_replicas: int, round_index: int) -> list[tuple[int, int]]:
-    """Return index pairs (into ordered worker list) for this round's swaps.
+    """Return rank pairs for this round's adjacent-temperature swaps.
 
-    N=2 always pairs (0, 1). For N>2, alternate odd/even neighbor edges so
-    adjacent temperatures mix without overlapping pairs in one round.
+    The coordinator sorts workers by their current temperature before applying
+    these ranks. N=2 always pairs (0, 1). For N>2, alternate odd/even neighbor
+    edges without overlapping pairs in one round.
     """
     if n_replicas < 2:
         raise ValueError("n_replicas must be >= 2")

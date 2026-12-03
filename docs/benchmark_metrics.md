@@ -107,6 +107,9 @@ over the run).
 `swap_accepts / swap_attempts` for coordinator temperature-exchange proposals.
 
 - Ladder **hygiene** (rule-of-thumb band often cited ~20–40%; not a law).
+- `a_swap_by_edge` keys are adjacent **current temperature ranks** (`0-1`,
+  `1-2`, …), not persistent worker IDs. Workers are re-sorted by temperature
+  before each odd/even exchange phase.
 - \(a_{\mathrm{swap}} \approx 1\) on a tiny synthetic usually means energies were
   nearly identical — not proof of scientific gain.
 

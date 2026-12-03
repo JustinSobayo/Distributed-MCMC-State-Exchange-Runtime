@@ -39,22 +39,19 @@ sbatch slurm/cpp_long_wallclock_benchmark.sh
 It runs matched 6-cold then 6-replica PT in one allocation and writes both the
 platform wall metric and time-to-energy analysis under `figures/`.
 
-## Hot, dense CPU PT campaign
+## Ranked-neighbor correctness smoke
 
-The follow-up campaign tests the main tuning hypothesis from the r7200 result:
-the `Tmax=1.12` ladder was too mild and exchanged too infrequently. It compares
-24 independent cold replicas against 24 PT replicas in one allocation:
-
-- geometric `T=1.0..1.4` ladder with approximately 1.47% adjacent gaps;
-- 25 proposals between exchanges instead of 100;
-- 720,000 proposals per replica (17.28 million per workflow);
-- periodic bed snapshots for exploration-diversity analysis.
+Before repeating the long campaign, verify that exchanges remain adjacent in
+current temperature rank after labels move between worker IDs:
 
 ```bash
-sbatch slurm/cpp_hot_dense_pt_benchmark.sh
+sbatch slurm/cpp_ranked_neighbor_smoke.sh
 ```
 
-The job prints every `a_swap_by_edge` value after completion. Treat the ladder
-as healthy only if no edge is a severe bottleneck; approximately 0.20-0.40 per
-edge is the initial target. A defensible improvement still requires PT to beat
-the matched 24-cold control on threshold, mixing, or bed-diversity metrics.
+This six-replica PT-only gate runs 2,000 rounds (300,000 total proposals),
+targets a few minutes of active sampling, and checks every recorded exchange
+event. A successful log ends with:
+
+```text
+PASS: every exchange proposal used adjacent current temperature ranks
+```

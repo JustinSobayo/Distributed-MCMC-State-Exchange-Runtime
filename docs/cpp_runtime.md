@@ -5,6 +5,13 @@ workers own the CPU or CUDA scientific chains and dial out to it. The wire
 format is four-byte big-endian length plus UTF-8 JSON. It exchanges temperature
 assignments; it does not transfer beds or checkpoints.
 
+For `neighbor_odd_even`, workers are sorted by their current temperature before
+every exchange phase. Pairing alternates over adjacent temperature ranks, so
+temperature labels remain on a canonical neighboring ladder even after they
+move to non-neighboring worker IDs. Swap records contain worker IDs, rank IDs,
+pre-swap temperatures, and a stable rank-edge key used by
+`a_swap_by_edge`.
+
 Build on Linux (including HiPerGator) with CMake 3.20+ and a C++17 compiler. CMake uses an installed nlohmann/json package when available; otherwise it fetches 3.11.3 during configuration.
 
 ```bash

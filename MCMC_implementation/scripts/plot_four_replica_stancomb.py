@@ -131,14 +131,14 @@ def load_run(run_dir: Path) -> dict[str, Any]:
     edge_attempt_series: dict[str, list[float]] = {}
     for r in rows:
         for s in r.get("swaps") or []:
-            key = f"{int(s['i'])}-{int(s['j'])}"
+            key = str(s.get("edge") or f"{int(s['i'])}-{int(s['j'])}")
             if key not in edge_accept_series:
                 edge_keys.append(key)
                 edge_accept_series[key] = [0.0] * len(rows)
                 edge_attempt_series[key] = [0.0] * len(rows)
     for i, r in enumerate(rows):
         for s in r.get("swaps") or []:
-            key = f"{int(s['i'])}-{int(s['j'])}"
+            key = str(s.get("edge") or f"{int(s['i'])}-{int(s['j'])}")
             edge_attempt_series[key][i] = 1.0
             if s.get("accepted"):
                 edge_accept_series[key][i] = 1.0

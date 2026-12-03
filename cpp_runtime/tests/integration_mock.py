@@ -20,7 +20,7 @@ async def write(writer, message):
     await writer.drain()
 
 
-async def worker(port, replica_id):
+async def worker(port, replica_id, replicas):
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     temperature = float(replica_id + 1)
     batches = 0
@@ -42,7 +42,7 @@ async def worker(port, replica_id):
         elif command["type"] != "SHUTDOWN":
             raise AssertionError(command)
         status = {"type": "STATUS", "ok": True, "replica_id": replica_id,
-                  "temperature": temperature, "energy": float(replica_id + 1),
+                  "temperature": temperature, "energy": float(replicas - replica_id),
                   "a_local": 0.5, "a_local_cumulative": 0.5,
                   "accepted_this_batch": 1, "attempted_this_batch": 2}
         if command["type"] == "SAVE_BED":
@@ -58,28 +58,43 @@ async def worker(port, replica_id):
 
 async def main():
     binary = Path(os.environ.get("PT_CPP_BINARY", "cpp_runtime/build/pt_coordinator"))
+    replicas = 4
     with tempfile.TemporaryDirectory() as directory:
         proc = await asyncio.create_subprocess_exec(
-            str(binary), "--port", "0", "--replicas", "2", "--temperatures", "1,2",
+            str(binary), "--port", "0", "--replicas", str(replicas),
+            "--temperatures", "1,2,3,4",
             "--rounds", "2", "--batch-n", "3", "--output-dir", directory,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         line = await asyncio.wait_for(proc.stdout.readline(), 10)
         assert line.startswith(b"PT_COORDINATOR_PORT="), line
         port = int(line.split(b"=")[1])
-        await asyncio.wait_for(asyncio.gather(worker(port, 0), worker(port, 1)), 20)
+        await asyncio.wait_for(
+            asyncio.gather(*(worker(port, replica_id, replicas) for replica_id in range(replicas))),
+            20,
+        )
         await asyncio.wait_for(proc.wait(), 10)
         assert proc.returncode == 0, (await proc.stderr.read()).decode()
         summary = json.loads((Path(directory) / "summary.json").read_text())
         rounds = json.loads((Path(directory) / "round_metrics.json").read_text())
         assert summary["rounds"] == len(rounds) == 2
-        assert summary["swap_attempts"] == 2
-        assert all(record["E"] == [1.0, 2.0] for record in rounds)
+        assert summary["swap_attempts"] == 3
+        assert summary["swap_edge_basis"] == "temperature_rank"
+        assert all(record["E"] == [4.0, 3.0, 2.0, 1.0] for record in rounds)
+        assert [(swap["i"], swap["j"]) for swap in rounds[0]["swaps"]] == [(0, 1), (2, 3)]
+        # Round 0 swaps both pairs, producing worker temperatures [2, 1, 4, 3].
+        # The next odd edge must therefore pair temperature ranks 1 and 2,
+        # held by non-neighboring worker IDs 0 and 3.
+        second_swap = rounds[1]["swaps"][0]
+        assert (second_swap["i"], second_swap["j"]) == (0, 3)
+        assert (second_swap["rank_i"], second_swap["rank_j"]) == (1, 2)
+        assert second_swap["edge"] == "1-2"
+        assert (second_swap["temperature_i"], second_swap["temperature_j"]) == (2.0, 3.0)
         beds = Path(directory) / "beds"
         assert (beds / "replica_0_bed.npy").is_file()
         assert (beds / "cold_bed.npy").is_file()
         assert (beds / "manifest.json").is_file()
-        assert summary["beds"]["cold_worker"] == 0
+        assert summary["beds"]["cold_worker"] == 1
         assert summary["beds"]["cold_bed"]
 
 

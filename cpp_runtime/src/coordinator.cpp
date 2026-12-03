@@ -230,16 +230,36 @@ int run_coordinator(const Options& opt) {
     }
     json swaps = json::array(); bool swapped = false; json first = nullptr;
     if (opt.exchange) {
+      std::vector<int> workers_by_temperature;
+      workers_by_temperature.reserve(opt.replicas);
+      for (int id = 0; id < opt.replicas; ++id) workers_by_temperature.push_back(id);
+      std::sort(
+          workers_by_temperature.begin(), workers_by_temperature.end(),
+          [&workers](int lhs, int rhs) {
+            const double left_temperature = workers.at(lhs).temperature;
+            const double right_temperature = workers.at(rhs).temperature;
+            return left_temperature == right_temperature
+                       ? lhs < rhs
+                       : left_temperature < right_temperature;
+          });
       const int begin = opt.replicas == 2 ? 0 : round % 2;
-      for (int i = begin; i + 1 < opt.replicas; i += 2) {
-        auto& a = workers.at(i); auto& b = workers.at(i + 1);
-        const double log_ratio = (1.0 / a.temperature - 1.0 / b.temperature) * (energies[i].get<double>() - energies[i + 1].get<double>());
+      for (int rank = begin; rank + 1 < opt.replicas; rank += 2) {
+        const int i = workers_by_temperature.at(rank);
+        const int j = workers_by_temperature.at(rank + 1);
+        auto& a = workers.at(i); auto& b = workers.at(j);
+        const double temperature_i = a.temperature;
+        const double temperature_j = b.temperature;
+        const double log_ratio = (1.0 / temperature_i - 1.0 / temperature_j) *
+                                 (energies[i].get<double>() - energies[j].get<double>());
         if (!std::isfinite(log_ratio)) throw std::runtime_error("nonfinite swap log ratio");
         const double p = log_ratio >= 0 ? 1.0 : std::exp(log_ratio), u = uniform(rng);
         const bool accepted = u == 0.0 || std::log(u) < std::min(0.0, log_ratio);
-        const std::string edge = std::to_string(i) + "-" + std::to_string(i + 1);
+        const std::string edge = std::to_string(rank) + "-" + std::to_string(rank + 1);
         ++attempts; ++attempts_edge[edge];
-        json detail = {{"i", i}, {"j", i + 1}, {"log_ratio", log_ratio}, {"p_swap", p}, {"accepted", accepted}, {"u", u}};
+        json detail = {{"i", i}, {"j", j}, {"rank_i", rank}, {"rank_j", rank + 1},
+                       {"edge", edge}, {"temperature_i", temperature_i},
+                       {"temperature_j", temperature_j}, {"log_ratio", log_ratio},
+                       {"p_swap", p}, {"accepted", accepted}, {"u", u}};
         if (first.is_null()) first = detail;
         swaps.push_back(detail);
         if (accepted) {
@@ -309,6 +329,7 @@ int run_coordinator(const Options& opt) {
   json summary = {{"experiment_name", opt.experiment_name}, {"rounds", opt.rounds}, {"replicas", opt.replicas},
                   {"batch_n_iterations", opt.batch_n},
                   {"exchange_enabled", opt.exchange}, {"exchange_pairing", opt.pairing}, {"temperatures_initial", opt.temperatures},
+                  {"swap_edge_basis", "temperature_rank"},
                   {"swap_attempts", attempts}, {"swap_accepts", accepts}, {"a_swap", attempts ? json(static_cast<double>(accepts) / attempts) : json(nullptr)},
                   {"swap_attempts_by_edge", by_edge}, {"swap_accepts_by_edge", accepted_by_edge}, {"a_swap_by_edge", rates},
                   {"final_temperatures", final_t}, {"cold_worker", records.back()["cold_worker"]}, {"beds", bed_manifest},

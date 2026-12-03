@@ -97,6 +97,20 @@ def report(baseline_dir: Path, pt_dir: Path) -> dict[str, Any]:
     pt_wall = _wall_s(pt_rows)
     saved = bl_wall - pt_wall
     pct = (100.0 * saved / bl_wall) if bl_wall > 0 else None
+    if pct is None:
+        result_line = None
+    elif pct >= 0:
+        result_line = (
+            f"Reduced wall-clock {pct:.1f}% "
+            f"({bl_wall:.1f}s → {pt_wall:.1f}s) vs equal-resource "
+            f"{bl_n}-chain baseline under matched proposal budget."
+        )
+    else:
+        result_line = (
+            f"Increased wall-clock {-pct:.1f}% "
+            f"({bl_wall:.1f}s → {pt_wall:.1f}s) vs equal-resource "
+            f"{bl_n}-chain baseline under matched proposal budget."
+        )
 
     out = {
         "measurement": (
@@ -114,15 +128,7 @@ def report(baseline_dir: Path, pt_dir: Path) -> dict[str, Any]:
         "reduction_pct": None if pct is None else round(pct, 2),
         "baseline_exchange_enabled": bool(bl_sum.get("exchange_enabled")),
         "pt_exchange_enabled": bool(pt_sum.get("exchange_enabled")),
-        "resume_number_line": (
-            None
-            if pct is None
-            else (
-                f"Reduced wall-clock {pct:.1f}% "
-                f"({bl_wall:.1f}s → {pt_wall:.1f}s) vs equal-resource "
-                f"{bl_n}-chain baseline under matched proposal budget."
-            )
-        ),
+        "resume_number_line": result_line,
     }
     return out
 
@@ -150,12 +156,20 @@ def main() -> None:
         print("RESUME_LINE:")
         print(result["resume_number_line"])
         print()
-        print(
-            "IMPACT (plain language): same MCMC workload finished faster because "
-            "the distributed coordinator/worker runtime completed the matched "
-            f"{result['n_replicas']}-replica job with less elapsed coordinator time "
-            f"({result['baseline_wall_s']}s down to {result['pt_wall_s']}s)."
-        )
+        if result["reduction_pct"] >= 0:
+            print(
+                "IMPACT (plain language): the same MCMC workload finished faster; "
+                "the distributed coordinator/worker runtime completed the matched "
+                f"{result['n_replicas']}-replica job with less elapsed coordinator time "
+                f"({result['baseline_wall_s']}s down to {result['pt_wall_s']}s)."
+            )
+        else:
+            print(
+                "IMPACT (plain language): the PT workload finished slower than the "
+                "matched independent-chain control, so this run does not support a "
+                f"platform speedup ({result['baseline_wall_s']}s up to "
+                f"{result['pt_wall_s']}s)."
+            )
 
 
 if __name__ == "__main__":

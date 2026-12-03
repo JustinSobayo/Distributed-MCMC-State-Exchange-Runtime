@@ -1,12 +1,12 @@
 #!/bin/bash
-#SBATCH --job-name=cpp_hot_dense_pt
+#SBATCH --job-name=cpp_ranked_smoke
 #SBATCH --account=gly4930
 #SBATCH --qos=gly4930
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=26
-#SBATCH --mem=192G
-#SBATCH --time=04:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=48G
+#SBATCH --time=00:20:00
 #SBATCH --output=/blue/gly4930/justinsobayo/mcmc_runtime/campaign_logs/%x-%j.out
 #SBATCH --error=/blue/gly4930/justinsobayo/mcmc_runtime/campaign_logs/%x-%j.err
 
@@ -20,4 +20,4 @@ export PY="${PY:-/blue/gly4930/justinsobayo/mcmc_runtime/envs/gstatsMCMC/bin/pyt
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 
-exec bash MCMC_implementation/scripts/run_cpp_hot_dense_pt_benchmark.sh
+exec bash MCMC_implementation/scripts/run_cpp_ranked_neighbor_smoke.sh
