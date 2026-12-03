@@ -1,4 +1,4 @@
-[FINAL_POSTER.pdf](https://github.com/user-attachments/files/35815967/FINAL_POSTER.pdf)
+<img width="953" height="733" alt="Screenshot 2026-12-03 at 8 48 53 AM" src="https://github.com/user-attachments/assets/5bac4dcc-7a8b-4b1e-b47c-db23e39595bb" />
 
 
 # Distributed MCMC State-Exchange Runtime
