@@ -307,6 +307,7 @@ int run_coordinator(const Options& opt) {
   for (const auto& [id, worker] : workers) final_t[std::to_string(id)] = worker.temperature;
   for (const auto& [edge, count] : attempts_edge) { by_edge[edge] = count; accepted_by_edge[edge] = accepts_edge[edge]; rates[edge] = static_cast<double>(accepts_edge[edge]) / count; }
   json summary = {{"experiment_name", opt.experiment_name}, {"rounds", opt.rounds}, {"replicas", opt.replicas},
+                  {"batch_n_iterations", opt.batch_n},
                   {"exchange_enabled", opt.exchange}, {"exchange_pairing", opt.pairing}, {"temperatures_initial", opt.temperatures},
                   {"swap_attempts", attempts}, {"swap_accepts", accepts}, {"a_swap", attempts ? json(static_cast<double>(accepts) / attempts) : json(nullptr)},
                   {"swap_attempts_by_edge", by_edge}, {"swap_accepts_by_edge", accepted_by_edge}, {"a_swap_by_edge", rates},

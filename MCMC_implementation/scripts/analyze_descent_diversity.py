@@ -52,7 +52,11 @@ def _load_rows(run_dir: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 def _batch_proposals(summary: dict[str, Any]) -> int:
     cfg = summary.get("resolved_config") or {}
-    batch = int(((cfg.get("sampling") or {}).get("batch_n_iterations") or 101))
+    batch = int(
+        summary.get("batch_n_iterations")
+        or (cfg.get("sampling") or {}).get("batch_n_iterations")
+        or 101
+    )
     return max(1, batch - 1)  # Niya run(n) → n-1 proposals
 
 
@@ -123,6 +127,42 @@ def _energy_series(summary: dict[str, Any], rows: list[dict[str, Any]]) -> dict[
 def _first_hit(values: np.ndarray, threshold: float) -> int | None:
     hits = np.where(values <= threshold)[0]
     return int(hits[0]) if len(hits) else None
+
+
+def _temperature_round_trips(rows: list[dict[str, Any]]) -> tuple[int, list[int]]:
+    """Count complete endpoint-to-endpoint-to-endpoint trips by worker state."""
+    temperatures = np.asarray([r["T"] for r in rows], dtype=float)
+    if temperatures.ndim != 2 or temperatures.shape[0] == 0:
+        return 0, []
+    cold = float(np.min(temperatures))
+    hot = float(np.max(temperatures))
+    if np.isclose(cold, hot):
+        return 0, [0] * temperatures.shape[1]
+
+    counts: list[int] = []
+    for worker in range(temperatures.shape[1]):
+        starting_endpoint: str | None = None
+        opposite_seen = False
+        trips = 0
+        for value in temperatures[:, worker]:
+            endpoint = (
+                "cold"
+                if np.isclose(value, cold)
+                else "hot"
+                if np.isclose(value, hot)
+                else None
+            )
+            if endpoint is None:
+                continue
+            if starting_endpoint is None:
+                starting_endpoint = endpoint
+            elif endpoint != starting_endpoint:
+                opposite_seen = True
+            elif opposite_seen:
+                trips += 1
+                opposite_seen = False
+        counts.append(trips)
+    return sum(counts), counts
 
 
 def _hit_record(
@@ -260,6 +300,7 @@ def analyze(
 
     primary_row = _threshold_row(pt, bl, primary, props)
     scan = [_threshold_row(pt, bl, t, props) for t in ordered]
+    round_trips, round_trips_by_worker = _temperature_round_trips(pt_rows)
 
     report: dict[str, Any] = {
         "claim": (
@@ -284,6 +325,8 @@ def analyze(
         "pt_cold_hops": int(pt["cold_hops"]),
         "pt_unique_cold_workers": int(pt["unique_cold_workers"]),
         "pt_cold_hop_rate": float(pt["cold_hops"] / max(1, len(pt["rounds"]) - 1)),
+        "pt_temperature_round_trips": round_trips,
+        "pt_temperature_round_trips_by_worker": round_trips_by_worker,
         "pt_total_wall_s": float(pt["wall_s"][-1]) if len(pt["wall_s"]) else None,
         "baseline_total_wall_s": float(bl["wall_s"][-1]) if len(bl["wall_s"]) else None,
     }

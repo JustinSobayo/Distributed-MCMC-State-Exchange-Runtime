@@ -1,0 +1,64 @@
+# Equal-resource control for twentyfour_replica_stancomb_pt_hot_r28800.yaml.
+# The replica count, seeds, local proposal budget, exchange cadence, and bed
+# snapshot cadence match the PT arm; only temperatures and exchange differ.
+#
+# 28,800 rounds x 25 proposals x 24 workers = 17,280,000 proposals.
+experiment:
+  name: twentyfour_replica_stancomb_baseline_cold_r28800
+  seed: 20251019
+  rng_seed: 20251019
+  rf_seed: 20251020
+  coordinator_seed: 20251118
+science:
+  problem: stancomb
+  backend: cpu
+  config: null
+  data_dir: MCMC_implementation/data
+  sigma_mc: 3.0
+  rows: 24
+  cols: 24
+  resolution: 500.0
+sampling:
+  replicas: 24
+  temperatures:
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0
+  batch_n_iterations: 26
+  rounds: 28800
+  warmup_rounds: 0
+exchange:
+  enabled: false
+  pairing: neighbor_odd_even
+logging:
+  terminal: true
+  log_every_rounds: 800
+  save_beds: true
+  save_beds_every_rounds: 1440
+runtime:
+  coordinator_host: 127.0.0.1
+  coordinator_port: 0
+  round_timeout_seconds: 3600
+  register_timeout_seconds: 7200
+  output_dir: results/twentyfour_replica_stancomb_baseline_cold_r28800_T1.4match

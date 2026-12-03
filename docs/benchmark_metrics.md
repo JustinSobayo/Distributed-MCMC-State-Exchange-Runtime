@@ -116,6 +116,14 @@ Each replica’s current temperature. After temperature-exchange swaps, the
 **cold** label (\(T=1\)) may move between worker ids. Always report metrics
 for the **cold label**, not a fixed worker id, when claiming PT benefits.
 
+### Temperature round trips
+
+A complete endpoint-to-endpoint-to-endpoint traversal by one worker state
+(cold→hot→cold or hot→cold→hot). Round trips are stronger evidence of ladder
+mixing than cold-edge hops alone: zero round trips means exploration from one
+end has not yet returned through the full ladder. The descent analyzer reports
+both total round trips and counts by worker.
+
 ### Fingerprint
 
 Hash / record of config, seeds, and software identity so a run can be cited

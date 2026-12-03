@@ -38,3 +38,23 @@ sbatch slurm/cpp_long_wallclock_benchmark.sh
 
 It runs matched 6-cold then 6-replica PT in one allocation and writes both the
 platform wall metric and time-to-energy analysis under `figures/`.
+
+## Hot, dense CPU PT campaign
+
+The follow-up campaign tests the main tuning hypothesis from the r7200 result:
+the `Tmax=1.12` ladder was too mild and exchanged too infrequently. It compares
+24 independent cold replicas against 24 PT replicas in one allocation:
+
+- geometric `T=1.0..1.4` ladder with approximately 1.47% adjacent gaps;
+- 25 proposals between exchanges instead of 100;
+- 720,000 proposals per replica (17.28 million per workflow);
+- periodic bed snapshots for exploration-diversity analysis.
+
+```bash
+sbatch slurm/cpp_hot_dense_pt_benchmark.sh
+```
+
+The job prints every `a_swap_by_edge` value after completion. Treat the ladder
+as healthy only if no edge is a severe bottleneck; approximately 0.20-0.40 per
+edge is the initial target. A defensible improvement still requires PT to beat
+the matched 24-cold control on threshold, mixing, or bed-diversity metrics.
