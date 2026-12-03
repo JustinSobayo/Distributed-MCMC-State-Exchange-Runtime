@@ -22,7 +22,7 @@ If `--fakeroot` fails at your site:
 
 ```bash
 APPTAINER_NO_FAKEROOT=1 bash scripts/apptainer_build.sh
-# or follow local HPG docs for remote/privileged builds
+# or follow your cluster documentation for remote/privileged builds
 ```
 
 ## Run (YAML only)
@@ -31,7 +31,7 @@ APPTAINER_NO_FAKEROOT=1 bash scripts/apptainer_build.sh
 module load apptainer
 bash scripts/apptainer_run_pt.sh MCMC_implementation/configs/two_replica_pt_synthetic.yaml
 
-# Stancomb / poster ladders
+# Stancomb ladder examples
 bash scripts/apptainer_run_pt.sh MCMC_implementation/configs/four_replica_stancomb_pt.yaml
 bash scripts/apptainer_run_pt.sh MCMC_implementation/configs/four_replica_stancomb_pt_T1.35.yaml
 ```

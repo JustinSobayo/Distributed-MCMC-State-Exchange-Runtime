@@ -339,11 +339,6 @@ required.
 python MCMC_implementation/scripts/plot_four_replica_stancomb.py \
   --baseline-dir results/<baseline> --pt-dir results/<pt> \
   --output-dir figures/<stem> --stem <stem> --burnin-round 400
-
-python MCMC_implementation/scripts/plot_pt_cold_beds.py \
-  --dead-dir results/four_replica_stancomb_pt_r2000_T1.35 \
-  --dense-dir results/four_replica_stancomb_pt_r2000_T1.05 \
-  --outfile assets/poster/pt_cold_beds_dead_vs_dense.png
 ```
 
 ### C++ coordinator
@@ -438,8 +433,8 @@ Distributed-MCMC-State-Exchange-Runtime/
 ├── cpp_runtime/               # C++ PT coordinator
 ├── scripts/                   # setup_local, apptainer_build / apptainer_run_pt
 ├── slurm/                     # HiPerGator job scripts
-├── docs/                      # Plans, PT notes, glacier profile docs
-├── assets/poster/             # Poster figures (to be completed)
+├── docs/                      # User guides and metric definitions
+├── assets/poster/             # Project presentation figures
 ├── figures/                   # Generated PT diagnostics
 ├── benchmarks/                # Archived run metrics
 └── results/                   # Run outputs + beds/ (gitignored)
@@ -449,15 +444,28 @@ Distributed-MCMC-State-Exchange-Runtime/
 
 ## Results
 
-Poster figures and campaign diagnostics are staged under `assets/poster/` and `figures/` as runs complete. A full poster write-up will be added when the poster is finished.
+Generated campaign diagnostics are written under `figures/`.
 
-Representative platform findings so far (Stancomb, equal-resource 4-replica r2000):
+Current-temperature-rank scheduler validation on Stancomb:
 
-- Sparse ladder `[1, 1.05, 1.15, 1.35]` → neighbor `a_swap ≈ 0.008` (exchange freezes)
-- Dense cold-end ladder `[1, 1.01, 1.025, 1.05]` → `a_swap ≈ 0.165` (mixing restored)
-- Final cold energy remains comparable to matched multi-cold — **no decisive energy win yet**; the runtime/ladder story is the primary result
+- A six-replica, 2,000-round smoke checked 5,000 exchange proposals; every
+  proposal used adjacent current temperature ranks.
+- 3,374 proposals joined temperatures held by non-neighboring worker IDs,
+  directly exercising the ranked scheduler.
+- Overall swap acceptance was `0.2418`; the cold label moved 224 times and
+  reached five of six workers.
 
-Compilation notes: [`docs/poster_visualization_compilation_plan.md`](docs/poster_visualization_compilation_plan.md).
+Short matched platform benchmark (six CPU workers, 400 rounds, 240,000
+proposals per workflow):
+
+- Independent-cold control: `94.065 s`; PT: `92.703 s` (nominally 1.45%
+  faster). This difference is too small and the run too short to establish a
+  stable platform speedup.
+- PT swap acceptance was `0.297`, with 66 cold-label hops, five of six workers
+  visited, and two complete temperature round trips.
+- PT tied the best cold chain at the `150,000` energy threshold and reached it
+  7.3% sooner in proposals than the baseline mean. Deeper thresholds were not
+  reached, so the scientific result remains **inconclusive**.
 
 ---
 
@@ -507,15 +515,16 @@ Gridded CSV and SGS init beds are **inputs** you place under `science.data_dir`;
 
 - Vousden, W. D., Farr, W. M., & Mandel, I. (2016). Dynamic temperature selection for parallel tempering. https://arxiv.org/abs/1501.05823  
 - Syed, S., Bouchard-Côté, A., Deligiannidis, G., & Doucet, A. (2022). Non-reversible parallel tempering. https://arxiv.org/abs/1905.02939  
-- Neighbor swap-acceptance guidance ~20–40%: Kone & Kofke; Atchadé (see project PT notes in `docs/`)
+- Neighbor swap-acceptance guidance ~20–40%: Kone & Kofke; Atchadé
 
-**Internal docs**
+**Documentation**
 
 - [`docs/glacier_science_profile.md`](docs/glacier_science_profile.md) — profile path + CSV contract  
-- [`docs/glacier_science_profile_and_niya_compat_plan.md`](docs/glacier_science_profile_and_niya_compat_plan.md) — compatibility / tempered science  
-- [`docs/pt_temperature_energy_investigation.md`](docs/pt_temperature_energy_investigation.md) — why `temperature` is in `run()`  
 - [`docs/apptainer.md`](docs/apptainer.md) — container build/run  
-- [`docs/cpp_runtime.md`](docs/cpp_runtime.md) — C++ coordinator  
+- [`docs/cpp_runtime.md`](docs/cpp_runtime.md) — C++ coordinator
+- [`docs/gpu_pt.md`](docs/gpu_pt.md) — CUDA execution
+- [`docs/benchmark_metrics.md`](docs/benchmark_metrics.md) — metric definitions
+- [`docs/single_chain_baseline.md`](docs/single_chain_baseline.md) — baseline usage
 
 ---
 

@@ -6,7 +6,7 @@ parallel tempering (PT). Dated run folders under `benchmarks/` should only
 **store results**; this file is the meaning of the columns.
 
 Related: [`single_chain_baseline.md`](single_chain_baseline.md),
-[`python_pt_coordinator.md`](python_pt_coordinator.md),
+[`cpp_runtime.md`](cpp_runtime.md),
 [`benchmarks/README.md`](../benchmarks/README.md).
 
 ---
@@ -145,9 +145,9 @@ and repeated. Stored with baseline outputs (`fingerprint.json`).
 
 ---
 
-## Poster / paper discipline
+## Reporting discipline
 
-- Put **equal-budget cold vs PT** (and Bakari-path baseline) on the poster.
+- Report **equal-budget cold vs PT** alongside the Bakari-path baseline.
 - Keep early toy synthetic runs labeled **integration only** (e.g. \(a_{\mathrm{local}}=1\) everywhere).
 - Do not headline “higher acceptance” as the PT result unless you mean a
   carefully defined cold-chain mixing metric.
