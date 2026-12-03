@@ -46,5 +46,6 @@ Short guide to the main files and folders in this repository.
 | `MCMC_implementation/data/lsc_bed.txt` | Example large-scale-chain bed |
 | `MCMC_implementation/data/small-scale chain data/` | Multiple bed realizations + loss traces |
 | `assets/readme/` | README figures, including the Gator Glaciology logo |
-| `assets/poster/` | Poster and ladder diagnostic figures |
-| `figures/bed_realizations/` | PNG images of multiple bed realizations |
+| `assets/poster/FINAL_POSTER.pdf` | Final GLY4930 poster PDF |
+| `assets/poster/` | Poster PDF plus ladder / swap diagnostic figures |
+| `figures/bed_realizations/` | PNG images of multiple bed realizations from this project's bed arrays |
