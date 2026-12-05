@@ -6,6 +6,37 @@ This is the `junia-development` branch of the shared Distributed MCMC State-Exch
 
 The platform connects Antarctic data to Sequential Gaussian Simulation (SGS) and **existing scientific MCMC implementations**. Justin's runtime and the upstream scientific code are dependencies, not claimed as Junia's original algorithms. See [contribution boundaries](junia-backend/CONTRIBUTIONS.md).
 
+## Project overview and purpose
+
+The shape of the ground beneath a glacier influences how the ice moves, but radar surveys only measure parts of that hidden landscape. This project focuses on **Stancomb-Wills Glacier, Antarctica**, and provides a repeatable way to prepare observations, run existing simulation tools, and inspect possible bed surfaces.
+
+The purpose of the platform is to reduce repeated manual work and keep the inputs, settings and outputs of an experiment together. Through a local web interface, a researcher can prepare the repository data, configure an experiment, launch it in Docker, and retrieve results with records of how they were produced. Separately prepared NASA radar inputs support the SGS research examples shown below.
+
+The project demonstrates both **a usable research workflow** and **initial testing of radar-based SGS predictions**. Its simulations represent possible bed surfaces; they are not a complete or fully validated map of the ground beneath the glacier.
+
+## System workflow
+
+```mermaid
+flowchart TD
+    A["Researcher uses the web interface"] --> B["FastAPI: prepare repository data"]
+    B --> C["Check coordinates, grid and missing values"]
+    C --> D["Save prepared NetCDF and source records"]
+    N["Separately prepared NASA radar cell means"] --> D
+    D --> E["Save method, parameters and random seed"]
+    E --> F{"Execute in local Docker"}
+    F --> G["SGS: simulate between radar-supported cells"]
+    F --> H["Existing single-chain MCMC implementation"]
+    F --> I["Existing replica-exchange / PT implementation"]
+    G --> J["Bed grid, figures and run records"]
+    H --> J
+    I --> K["Exchange metrics and run records"]
+    J --> L["View status and download results in the interface"]
+    K --> L
+    L --> M["Review settings, logs and source/software provenance"]
+```
+
+**SGS and MCMC are separate execution options, not mandatory consecutive steps.** The integrated MCMC/PT paths require the full repository grid and existing initialization; the NASA-only small-grid preparations are used for SGS. The platform invokes scientific tools from a separate runtime checkout mounted read-only. Data checks establish input consistency; predictive accuracy requires separate tests, such as the radar-track holdout evaluation below. Cluster deployment remains planned.
+
 ## Simulation results
 
 ### NASA radar-conditioned SGS
