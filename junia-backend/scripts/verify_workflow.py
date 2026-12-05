@@ -26,6 +26,11 @@ for attempt in range(60):
 else:
     raise RuntimeError("API did not start")
 
+assert b"Research workbench" in request("/platform/")
+assert b"initialize()" in request("/platform/assets/app.js")
+assert request("/capabilities")["scientific_execution"]
+print("PASS: web interface, assets, and scientific capabilities", flush=True)
+
 report = {}
 full = request("/prepare", {"dataset_id": "stancomb-wills-prepared", "region_id": "stancomb-wills"})
 # Reuse the documented demonstration subset, preserving its original observations.
@@ -47,10 +52,17 @@ for method, preparation, parameters in [
     assert request(path)["status"] == "completed"
     assert request(path + "/artifacts/provenance.json")["runtime_revision"] == run["provenance"]["runtime_revision"]
     assert request(f"/experiments/{experiment['id']}/runs")["runs"]
+    basis = request(path + "/artifacts/data_basis.json")
+    assert len(basis["source_csv_sha256"]) == 64
+    assert basis["radar_derived_bed_cells"] > 0
     raw = request(path + "/artifacts/result.nc")
     with xr.open_dataset(io.BytesIO(raw), engine="scipy") as ds:
         ds.load()
         assert np.isfinite(ds.bed.values).all()
+        assert "observation_mask" in ds and "observed_bed" in ds
+        if method == "sgs":
+            observed = ds.observation_mask.values == 1
+            np.testing.assert_allclose(ds.bed.values[observed], ds.observed_bed.values[observed], rtol=0, atol=1e-6)
         shape = dict(ds.sizes)
     assert request(path + "/artifacts/bed.png").startswith(b"\x89PNG")
     assert request(path + "/artifacts/bed.pdf").startswith(b"%PDF")

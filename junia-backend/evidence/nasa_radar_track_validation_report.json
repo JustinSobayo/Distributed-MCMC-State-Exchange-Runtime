@@ -1,0 +1,290 @@
+{
+  "protocol": "Raw NASA 2018 bed observations only. Three whole trajectory IDs excluded globally from all conditioning. 500 m cell means, 1 km guard around all withheld-track cells. No compiled bed values or initial bed field used. Fixed 5 km and 20 km exponential SGS plus IDW benchmark. No tuning on these test targets.",
+  "script_sha256": "711468760380a7bd01e4dfb2138fc56458f81af1fa293d3d5696fab2277ed3f2",
+  "radar_csv_sha256": "6086cb3e5f9acdf2896fd3164121b3beff82f29e162e3ecbe37dd69db53c18f8",
+  "source_url": "https://data.source.coop/englacial/bedmap/data/NASA_2018_ICEBRIDGE_AIR_BM3.parquet",
+  "plan": [
+    {
+      "heldout_trajectory": "2018101201019",
+      "row": 125,
+      "col": 150,
+      "training_cells": 65,
+      "test_cells": 109,
+      "training_cells_all_tracks_excluded": 65
+    },
+    {
+      "heldout_trajectory": "2018101201023",
+      "row": 425,
+      "col": 150,
+      "training_cells": 76,
+      "test_cells": 88,
+      "training_cells_all_tracks_excluded": 76
+    },
+    {
+      "heldout_trajectory": "2018101501008",
+      "row": 225,
+      "col": 225,
+      "training_cells": 148,
+      "test_cells": 86,
+      "training_cells_all_tracks_excluded": 148
+    }
+  ],
+  "heldout_trajectories": [
+    "2018101201019",
+    "2018101201023",
+    "2018101501008"
+  ],
+  "seeds": [
+    201,
+    202,
+    203
+  ],
+  "limitations": [
+    "Grouped holdout within the NASA 2018 campaign, not an independent new campaign.",
+    "500 m means of radar-derived observations, not truth at every location.",
+    "Coverage-selected windows; coordinates are EPSG:3031 and source bed elevations use the standardized Bedmap WGS84 convention.",
+    "Three draws per setting; no calibrated uncertainty or MCMC inference claim.",
+    "The 20 km setting was selected in earlier compiled-data experiments; those data may share survey provenance."
+  ],
+  "runs": [
+    {
+      "tile": 0,
+      "range_m": 5000,
+      "seed": 201,
+      "experiment_id": "9862854e-915c-4d81-a6fb-73139b1ecbfa",
+      "run_id": "d128016c-6fb7-46d1-abe1-6fca6ff0d3b3"
+    },
+    {
+      "tile": 0,
+      "range_m": 5000,
+      "seed": 202,
+      "experiment_id": "632546cb-0304-43fd-b274-c65aaea9ae4f",
+      "run_id": "154f52d3-6f97-49de-a626-d1b583b96086"
+    },
+    {
+      "tile": 0,
+      "range_m": 5000,
+      "seed": 203,
+      "experiment_id": "5cd46cec-a699-4fe0-87d6-863ade873ef0",
+      "run_id": "8f2801b2-febd-4561-bf30-9081d658b198"
+    },
+    {
+      "tile": 0,
+      "range_m": 20000,
+      "seed": 201,
+      "experiment_id": "9a20be96-dd62-4cb2-8d4e-d0c871e9205f",
+      "run_id": "a37f9c61-9454-44d4-890c-2dc65c992db3"
+    },
+    {
+      "tile": 0,
+      "range_m": 20000,
+      "seed": 202,
+      "experiment_id": "aa3a25cb-6fff-4427-8fe4-b2644d418c71",
+      "run_id": "b6c0b284-7756-4171-9b7a-f13452dd902d"
+    },
+    {
+      "tile": 0,
+      "range_m": 20000,
+      "seed": 203,
+      "experiment_id": "c2c7aafd-cc13-4af0-881c-0f5f99371206",
+      "run_id": "265d9209-1e9c-4fc1-a2bc-9befcc711b2a"
+    },
+    {
+      "tile": 1,
+      "range_m": 5000,
+      "seed": 201,
+      "experiment_id": "35b399b0-aa86-4255-a574-ee6c1428fac8",
+      "run_id": "2a96db96-e775-4bbb-bb01-4fbb5456ef9c"
+    },
+    {
+      "tile": 1,
+      "range_m": 5000,
+      "seed": 202,
+      "experiment_id": "ec5fb88b-31fe-45ac-85c6-11eae0e38232",
+      "run_id": "f2a822ec-1d8f-4bb0-98de-c915a65c67c6"
+    },
+    {
+      "tile": 1,
+      "range_m": 5000,
+      "seed": 203,
+      "experiment_id": "9c23b270-da31-4f8e-8370-131895aaba41",
+      "run_id": "4d2b9e3b-cd68-4560-aaab-01174e57a61a"
+    },
+    {
+      "tile": 1,
+      "range_m": 20000,
+      "seed": 201,
+      "experiment_id": "eba555f7-5b14-4c90-9f2b-c4790c451cb4",
+      "run_id": "cecc312a-7564-4ef8-89bb-817f87587504"
+    },
+    {
+      "tile": 1,
+      "range_m": 20000,
+      "seed": 202,
+      "experiment_id": "0fc1f10f-8485-46a4-8897-3cad1c522e0c",
+      "run_id": "0ff881ef-14d4-45d0-9e47-6b6395a4e1f2"
+    },
+    {
+      "tile": 1,
+      "range_m": 20000,
+      "seed": 203,
+      "experiment_id": "63fd9e16-6238-4cbe-b79d-c7948c037550",
+      "run_id": "2b58d781-1d90-46a0-88c4-5301e7ed32d5"
+    },
+    {
+      "tile": 2,
+      "range_m": 5000,
+      "seed": 201,
+      "experiment_id": "2e672034-132c-4d16-9e37-588688372afe",
+      "run_id": "cae2d953-a5e8-4af9-877f-fd4ced34a46e"
+    },
+    {
+      "tile": 2,
+      "range_m": 5000,
+      "seed": 202,
+      "experiment_id": "a9cf2d8e-6ce4-4ffa-a97e-6fedddfce1ce",
+      "run_id": "2bce5972-ea9c-4539-8a1b-241b3c361d03"
+    },
+    {
+      "tile": 2,
+      "range_m": 5000,
+      "seed": 203,
+      "experiment_id": "8c5ae94e-99c3-446c-9899-d946f8a42fc6",
+      "run_id": "f93548cf-ca4f-4620-aff4-d72c625e8979"
+    },
+    {
+      "tile": 2,
+      "range_m": 20000,
+      "seed": 201,
+      "experiment_id": "e0a2e8bc-1e99-4f5e-a19f-c500146a7306",
+      "run_id": "01b81aab-ff19-4689-8361-561d166c8ada"
+    },
+    {
+      "tile": 2,
+      "range_m": 20000,
+      "seed": 202,
+      "experiment_id": "8c9381d0-7aad-4499-b325-63c8b8a599e4",
+      "run_id": "2701520e-cbfa-4ea5-a1e2-4d11ac2b63fc"
+    },
+    {
+      "tile": 2,
+      "range_m": 20000,
+      "seed": 203,
+      "experiment_id": "7d9abcd0-3019-4219-915b-fe1242add8d5",
+      "run_id": "7ceb19af-f174-4362-a08b-a6d8c7b95d5f"
+    }
+  ],
+  "tiles": [
+    {
+      "heldout_trajectory": "2018101201019",
+      "row": 125,
+      "col": 150,
+      "training_cells": 65,
+      "test_cells": 109,
+      "training_cells_all_tracks_excluded": 65,
+      "tile": 0,
+      "training_preparation_id": "97ca5f05-b737-429f-94e5-c01d328f53e5",
+      "metrics": {
+        "idw": {
+          "n": 109,
+          "mae_m": 51.456907111362554,
+          "rmse_m": 62.15982052863432,
+          "bias_m": 2.258004669546377
+        },
+        "5000": {
+          "n": 109,
+          "mae_m": 64.61865818302255,
+          "rmse_m": 80.41283059608953,
+          "bias_m": -43.2122128295636
+        },
+        "20000": {
+          "n": 109,
+          "mae_m": 56.741553396772964,
+          "rmse_m": 71.66175978859373,
+          "bias_m": -37.09198087298985
+        }
+      }
+    },
+    {
+      "heldout_trajectory": "2018101201023",
+      "row": 425,
+      "col": 150,
+      "training_cells": 76,
+      "test_cells": 88,
+      "training_cells_all_tracks_excluded": 76,
+      "tile": 1,
+      "training_preparation_id": "c77d6d7d-7eaf-4dc9-afdc-7739fff4bd67",
+      "metrics": {
+        "idw": {
+          "n": 88,
+          "mae_m": 82.06673021153043,
+          "rmse_m": 111.9329857081984,
+          "bias_m": 7.472666005739754
+        },
+        "5000": {
+          "n": 88,
+          "mae_m": 71.71251510454402,
+          "rmse_m": 104.6380985373741,
+          "bias_m": 33.62608557759674
+        },
+        "20000": {
+          "n": 88,
+          "mae_m": 68.55897067904078,
+          "rmse_m": 103.52551550306165,
+          "bias_m": 32.11762858018437
+        }
+      }
+    },
+    {
+      "heldout_trajectory": "2018101501008",
+      "row": 225,
+      "col": 225,
+      "training_cells": 148,
+      "test_cells": 86,
+      "training_cells_all_tracks_excluded": 148,
+      "tile": 2,
+      "training_preparation_id": "5ea12d27-59dc-4e3c-b0d6-93078eadcbf1",
+      "metrics": {
+        "idw": {
+          "n": 86,
+          "mae_m": 80.94160696957643,
+          "rmse_m": 106.09263288463951,
+          "bias_m": 9.07735685749995
+        },
+        "5000": {
+          "n": 86,
+          "mae_m": 113.2216766910344,
+          "rmse_m": 140.71956147376804,
+          "bias_m": 22.47130077190305
+        },
+        "20000": {
+          "n": 86,
+          "mae_m": 78.99731104481604,
+          "rmse_m": 95.62121840864329,
+          "bias_m": 8.160778308643511
+        }
+      }
+    }
+  ],
+  "pooled_test_metrics": {
+    "5000": {
+      "n": 283,
+      "mae_m": 81.5943436981565,
+      "rmse_m": 109.14562997118146,
+      "bias_m": 0.6413293243453855
+    },
+    "20000": {
+      "n": 283,
+      "mae_m": 67.17946109490467,
+      "rmse_m": 89.93983455965963,
+      "bias_m": -1.8192497016124638
+    },
+    "idw": {
+      "n": 283,
+      "mae_m": 69.93517078846915,
+      "rmse_m": 93.83271989907117,
+      "bias_m": 5.951836774666605
+    }
+  },
+  "improvement_20km_over_5km_percent": 17.596485921234674
+}

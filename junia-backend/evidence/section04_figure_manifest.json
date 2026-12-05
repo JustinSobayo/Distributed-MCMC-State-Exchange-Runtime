@@ -1,0 +1,24 @@
+{
+  "sgs": {
+    "file": "poster_sgs_250m.png",
+    "native_cells_file": "poster_sgs_250m_native_cells.png",
+    "grid_spacing_m": 250,
+    "shape": [
+      49,
+      49
+    ],
+    "observed_cells": 94,
+    "simulated_cells": 2307,
+    "rendering": "Contour color interpolation for display; native-cell alternative provided",
+    "caption": "Three NASA radar-conditioned bed realizations on a 250 m grid. Circles mark 94 observed cell averages; differences between maps show possible bed shapes between radar tracks.",
+    "caveat": "Grid refinement has not been independently accuracy-tested; reported radar holdout errors came from separate 500 m experiments."
+  },
+  "mcmc": {
+    "file": "poster_mcmc_approved.png",
+    "run_id": "cfe72576-ef9e-4e04-9971-1b885a3800f7",
+    "data_changed": false,
+    "caption": "Single-chain MCMC bed output for the full 500 m Stancomb-Wills grid. This short run demonstrates execution, not convergence or predictive accuracy."
+  },
+  "section_title": "04 RESULTS \u00b7 SGS REALIZATIONS & MCMC DEMONSTRATION",
+  "layout": "Use the SGS triptych as the main figure; place MCMC beside it or in a second row. Keep a separate validation statistic labelled as a 500 m-grid test."
+}

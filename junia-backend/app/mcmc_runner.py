@@ -199,7 +199,7 @@ def get_mcmc_run(experiment_id, run_id):
 
 
 
-ARTIFACTS = {"provenance.json", "result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml", "round_metrics.csv", "round_metrics.json", "resolved_launch_config.yaml"}
+ARTIFACTS = {"data_basis.json", "provenance.json", "result.nc", "bed.png", "bed.pdf", "summary.json", "fingerprint.json", "batch_metrics.csv", "runtime.log", "execution.json", "request.json", "runtime.yaml", "round_metrics.csv", "round_metrics.json", "resolved_launch_config.yaml"}
 
 
 def run_artifact(experiment_id, run_id, filename):

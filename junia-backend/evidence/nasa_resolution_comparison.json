@@ -1,0 +1,78 @@
+{
+  "source_file": "outputs\\nasa_2018_stancomb_radar_points.csv",
+  "source_csv_sha256": "6086cb3e5f9acdf2896fd3164121b3beff82f29e162e3ecbe37dd69db53c18f8",
+  "bounds": [
+    -481750.0,
+    1468750.0,
+    -469750.0,
+    1480750.0
+  ],
+  "raw_records_in_common_window": 1214,
+  "seeds": [
+    301,
+    302,
+    303
+  ],
+  "model": {
+    "range_m": 20000,
+    "radius_m": 30000,
+    "neighbors": 12
+  },
+  "interpretation": "A finer simulation grid is not a claim of increased measurement coverage or predictive accuracy. The existing held-out accuracy tests used 500 m grids.",
+  "grids": {
+    "500": {
+      "shape": [
+        25,
+        25
+      ],
+      "observed_cells": 49,
+      "simulated_cells": 576,
+      "preparation_id": "e70f8cf4-5fcc-41dc-ab0f-67daa7304670",
+      "runs": [
+        {
+          "seed": 301,
+          "experiment_id": "ca801e17-51ba-4680-bbb8-b9d4d3b510e1",
+          "run_id": "a65d59ab-f268-4047-a14b-a203e55cec10"
+        },
+        {
+          "seed": 302,
+          "experiment_id": "689935eb-b62a-4dba-adb8-f6f2f8521d74",
+          "run_id": "bccdba0e-0792-4f41-9935-d371ac62ddcd"
+        },
+        {
+          "seed": 303,
+          "experiment_id": "cabb543d-d44a-4531-b63b-e107bb23888b",
+          "run_id": "80995d18-d201-48f2-87fb-24d1b7d01f15"
+        }
+      ],
+      "netcdf": "outputs\\nasa_radar_sgs_500m.nc"
+    },
+    "250": {
+      "shape": [
+        49,
+        49
+      ],
+      "observed_cells": 94,
+      "simulated_cells": 2307,
+      "preparation_id": "605bf8c6-9698-4fd7-9de6-0f9da5c31826",
+      "runs": [
+        {
+          "seed": 301,
+          "experiment_id": "e59eb549-4c82-4160-ba44-ef5e532b0712",
+          "run_id": "3fa23c08-d508-43e9-8f40-76d0396c80c1"
+        },
+        {
+          "seed": 302,
+          "experiment_id": "0a314607-2ffe-4e1b-afde-19e85f8a4327",
+          "run_id": "d9c04e14-c5fa-40d6-9192-26d0f0cb4b9c"
+        },
+        {
+          "seed": 303,
+          "experiment_id": "b302858e-90bf-4106-9d1b-0fba75a3e0ef",
+          "run_id": "c1c92e19-a467-459e-8de7-f6f4f199859d"
+        }
+      ],
+      "netcdf": "outputs\\nasa_radar_sgs_250m.nc"
+    }
+  }
+}

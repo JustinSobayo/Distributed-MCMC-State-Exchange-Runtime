@@ -1,258 +1,150 @@
-# Antarctic data preparation backend
+# Junia's Antarctic Research Platform
 
-## Prepare the repository's Stancomb-Wills grid
+Python/FastAPI backend and HTML/CSS/JavaScript workbench for preparing Stancomb-Wills data and executing existing SGS, single-chain MCMC and local parallel-tempering (PT) tools.
 
-Run from `junia-backend/` with the Python virtual environment activated:
+[Project results and simulation figures](../README.md) | [Contribution boundaries](CONTRIBUTIONS.md)
 
-```powershell
-python -m pip install -r requirements.txt
-python -m data_pipeline.preprocessing
-python -m unittest discover -s tests -v
-```
+## Responsibility and attribution
 
-The default input is `../MCMC_implementation/data/StancombWillsDataGridded.csv`.
-Outputs are `generated/stancomb_wills.nc` and `generated/stancomb_wills.validation.json`.
-Generated data and the temporary Bedmap catalog are ignored by Git.
+This folder contains Junia's platform and integration work. The scientific algorithms and runtime are inherited dependencies, mounted from a separate checkout and credited to their original contributors. The platform does not claim authorship of Justin's MCMC implementation or the upstream SGS code. Existing shared files elsewhere in the repository are retained for compatibility, not presented as Junia's original work.
 
-The pipeline checks required columns, numeric values, finite coordinates, unique
-coordinate pairs, complete rectangular coverage, and 500 m spacing. It orders
-values by their actual `(y,x)` coordinates, preserves all layers and missing
-measurements, and reopens NetCDF to verify every value against the prepared grid.
-The report includes source SHA-256, bounds, shape, and missing-value counts.
+## Local setup
 
-Optional crop, in the source grid's meter coordinates (inclusive cell centers):
+Install Docker Desktop and obtain a compatible separate runtime checkout containing `MCMC_implementation/scripts/run_single_chain_baseline.py` and `run_two_replica_pt.py`, its scientific packages and shared data. The historical source tree in this branch may predate those launchers. The reviewed runtime used the existing Stancomb-Wills data and initialization; arbitrary runtime revisions are not guaranteed compatible.
 
-```powershell
-python -m data_pipeline.preprocessing --bbox -600250 1350250 -350750 1599750
-```
-
-No interpolation, zero filling, vertical correction, or coordinate transformation
-is applied. CRS and vertical datum remain explicitly unconfirmed in the export.
-Only height/thickness column units are labeled as meters. Other variable units
-and mask classes require source confirmation. This is a validated export of the
-prepared input, not a claim of scientific calibration or MCMC integration.
-
-Source Cooperative exploratory checks established anonymous S3 access and BAS
-survey coverage, but those measurements are not merged into the repository grid.
-`source_cooperative.py` remains reserved for a future independent ingestion stage.
-
-## API
-
-```powershell
-uvicorn app.main:app --reload
-```
-
-The existing root endpoint reports application availability. Data preparation is
-run explicitly with the CLI above; it does not run during API startup.
-
-## Docker
-
-Build from this directory: `docker build -t junia-backend .`
-Run API: `docker run --rm -p 8000:8000 junia-backend`
-To run preparation, mount repository input read-only and generated output writable,
-then use `python -m data_pipeline.preprocessing --input /input/StancombWillsDataGridded.csv --output /output/stancomb_wills.nc`.
-
-
-## Researcher API
-
-Start from junia-backend:
-
-```powershell
-python -m uvicorn app.main:app --reload
-```
-
-Interactive documentation: http://127.0.0.1:8000/docs
-
-| Endpoint | Purpose |
-|---|---|
-| GET /health | Check backend availability |
-| GET /datasets | List supported datasets |
-| GET /regions | Read region configuration |
-| POST /prepare | Prepare data and return an ID |
-| GET /preparations/{id} | Retrieve saved status |
-| GET /preparations/{id}/output | Download NetCDF |
-
-Example preparation request:
-
-```json
-{
-  "dataset_id": "stancomb-wills-prepared",
-  "region_id": "stancomb-wills"
-}
-```
-
-Preparation runs synchronously. Optional bbox values use source-grid
-meters in the order xmin, ymin, xmax, ymax.
-
-Outputs are stored in generated/preparations/{id}/.
-Scientific metadata remains provisional.
-
-Install test dependencies and run all tests:
-
-```powershell
-python -m pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v
-```
-
-
-
-## Experiment configuration
-
-POST /experiments saves a configuration linked to a completed preparation.
-GET /experiments/{id} retrieves it using the returned experiment ID.
-
-Required fields:
-- preparation_id: existing preparation UUID
-- name: experiment name
-- method: sgs or mcmc
-- random_seed: integer from 0 to 4294967295
-- parameters: settings matching the selected method
-
-SGS parameters:
-- radius: positive search radius in source-grid meters
-- num_points: positive integer neighbor count
-- variogram: major_range, minor_range, azimuth, sill, nugget, vtype
-- MatÃ©rn variograms additionally require positive smoothness s
-
-MCMC parameters:
-- n_iterations: integer >= 2, matching the current Python adapter
-- Each adapter batch performs n_iterations - 1 proposals.
-- Compatibility with Justin's C++ runtime remains pending.
-
-Configurations have status "configured" and execution_supported=false.
-Saving a configuration does not execute a simulation.
-Scientific metadata remains provisional.
-Example/test parameters are not calibrated research settings.
-
-Records are stored in generated/experiments/{id}/configuration.json.
-
-
-## Scientific execution and result downloads
-
-Build images in order from this folder:
+From this folder:
 
 ```powershell
 docker build -t junia-backend .
 docker build -f Dockerfile.sgs -t junia-sgs .
 docker build -f Dockerfile.mcmc -t junia-mcmc .
+powershell -ExecutionPolicy Bypass -File .\scripts\start_platform.ps1 -RuntimeDir "C:\path\to\justin-runtime-review"
 ```
 
-The scientific API requires a read-only runtime checkout at `/runtime`, read-only
-preparation CSV inputs at `/MCMC_implementation/data`, and a writable persistent
-mount at `/backend/generated`. Use port 8003 for this container.
+Keep the terminal running. Open http://127.0.0.1:8003/platform/ for the workbench, or http://127.0.0.1:8003/docs for the API. Stop with Ctrl+C. `MCMC_RUNTIME_DIR` can also specify the runtime checkout. If neither option is provided, the script expects the review checkout at its historical relative location.
 
-POST `/experiments/{experiment_id}/run` executes the requested SGS or single-chain
-Python MCMC experiment synchronously (600-second limit). GET
-`/experiments/{experiment_id}/runs` lists persisted execution records. GET
-`/experiments/{experiment_id}/runs/{run_id}` retrieves a record, including failure
-status. GET `/experiments/{experiment_id}/runs/{run_id}/artifacts/{filename}`
-downloads an allowlisted artifact: `result.nc`, `bed.png`, `bed.pdf`,
-`summary.json`, `fingerprint.json`, `batch_metrics.csv`, `runtime.log`,
-`execution.json`, `request.json`, or `runtime.yaml`, when present.
+The startup script mounts the external runtime at `/runtime` and this repository's `MCMC_implementation/data` at `/MCMC_implementation/data`, both read-only. `generated/` is mounted writable for persistent runs. It rebuilds the final image; rebuild base images after changing their requirements.
 
-Configuration IDs, preparation IDs and execution run IDs are distinct. A
-configuration's `execution_supported=false` is a legacy configuration-only field;
-check the execution record for the actual run outcome. Runs have separate UUID
-folders, explicit seeds, saved requests, logs, and scientific summaries.
-
-### SGS execution
-
-Prepare an explicit smaller bounding box first: SGS API execution is limited to
-2500 cells, with at least ten nonconstant conditioning observations. It preserves
-observations, repeats the seed to verify determinism, and exports a NetCDF plus
-maps. The normal-score transformation is part of the existing SGS package.
-The output is one realization per experiment; use distinct seeds for an ensemble.
-No variogram fitting or predictive accuracy claim is made.
-
-### MCMC execution
-
-The supported path is Justin's existing **Python single-chain CPU baseline**,
-not C++/SLURM or parallel tempering. The prepared file must match the full runtime
-CSV's hash, coordinates and variable values; cropped or modified inputs are
-rejected. Initialization uses the runtime's `sgs_bed.txt`, recorded by checksum.
-The subprocess instruments the adapter class only to capture its final checkpoint;
-scientific source files and acceptance logic remain unchanged. The final bed is
-exported to NetCDF and reopened for verification, then plotted. This capture code
-is in `app/scientific_worker.py`. A short run verifies integration, not convergence.
-
-### Scientific and operational limitations
-
-CRS, vertical datum and some source-unit assumptions remain provisional. SMB
-conversion and date indexing require source verification. SLURM execution and
-parallel-tempering backend integration remain unimplemented and require a real
-cluster/runtime test. No cloud-to-model ingestion automation is claimed.
-A process terminated externally can leave a `running` record: inspect logs and
-create a new run; automatic recovery/cancellation and a durable job queue are not
-implemented. Use on a trusted local workstation; authentication and multi-user
-resource scheduling are outside this prototype.
-
-
-## Parallel Tempering integration
-
-The API now also accepts `method: "pt"` with parameters
-`{"n_iterations":3,"rounds":2,"temperatures":[1.0,1.01]}`.
-The ladder must start at 1 and strictly increase (2–8 replicas).
-The platform translates the experiment into Justin's existing YAML and invokes
-`run_two_replica_pt.py` unchanged, using separate worker processes and enabled
-temperature exchange. Full-grid input matching is required, as for single-chain
-MCMC. Timeout cleanup terminates the runtime process group inside Linux Docker.
-
-Downloads include `round_metrics.csv`, `round_metrics.json`, and
-`resolved_launch_config.yaml`. The existing PT launcher exports metrics, not
-final per-replica beds; the API marks `bed_export_available=false` for PT.
-This integration is local Python PT. No C++ implementation or SLURM submission
-is added or claimed. The earlier single-chain-only limitation above is superseded
-for local PT execution; cluster validation remains pending.
-
-Run `powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1`
-from this folder to rebuild and verify SGS, single-chain MCMC, and PT through
-HTTP. Existing SGS demo output is required to select the known small test region.
-
-
-## Final prototype handoff
-
-From `junia-backend`, start the scientific API with:
+For a non-scientific development server:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start_platform.ps1
+python -m pip install -r requirements-dev.txt
+python -m uvicorn app.main:app --reload
 ```
 
-If the checkout is elsewhere, pass `-RuntimeDir "C:\path\to\runtime"`.
-This starts port 8003; keep the terminal running. Stop with Ctrl+C.
-The runtime path can also be set with the MCMC_RUNTIME_DIR environment variable.
-A fresh machine must build the base and SGS images first, in the order above.
+The development interface is http://127.0.0.1:8000/platform/. Preparation, configuration and result viewing work without the scientific runtime; actual simulation execution requires scientific dependencies and a compatible runtime. The interface's capabilities check reports availability.
 
-Verify the full workflow with:
+## Workbench flow
+
+1. Select a full grid or a small SGS region and prepare the data.
+2. Choose SGS, MCMC, or PT, save parameters and a random seed.
+3. Run the selected configuration and inspect execution status/history.
+4. View figures and download numerical results, settings, source records and logs.
+
+The default small SGS demonstration uses repository radar-derived bed values. It is distinct from the NASA-only preparations used for the poster and radar-track evaluation. A fresh clone does not contain the previous `generated/` records or NASA-only preparations. The [tracked figures](figures/) and [evidence](evidence/) preserve selected recorded results, not a claim that runs were executed on the reader's machine.
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health`, `GET /capabilities` | Service and scientific execution availability |
+| `GET /datasets`, `GET /regions` | Supported input and region definitions |
+| `POST /prepare` | Prepare a dataset and return a preparation ID |
+| `GET /preparations` | List saved preparations |
+| `GET /preparations/{id}` | Retrieve preparation status |
+| `GET /preparations/{id}/output` | Download prepared NetCDF |
+| `POST /experiments`, `GET /experiments` | Save/list experiment configurations |
+| `GET /experiments/{id}` | Retrieve a configuration |
+| `POST /experiments/{id}/run` | Execute a configuration |
+| `GET /experiments/{id}/runs` | List executions |
+| `GET /experiments/{id}/runs/{run_id}` | Retrieve execution status |
+| `GET /experiments/{id}/runs/{run_id}/artifacts/{filename}` | Download an allowlisted artifact |
+
+Example preparation request:
+
+```json
+{"dataset_id":"stancomb-wills-prepared","region_id":"stancomb-wills"}
+```
+
+An optional `bbox` uses inclusive cell centers in source-grid meters: xmin, ymin, xmax, ymax. Preparation IDs, experiment IDs and execution IDs are different. A configuration's legacy `execution_supported=false` does not describe a completed run; use capabilities and the execution record.
+
+## Data preparation
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1
+python -m data_pipeline.preprocessing
+python -m data_pipeline.preprocessing --bbox -600250 1350250 -350750 1599750
 ```
 
-Verification creates fresh experiments and a machine-readable report at
-`generated/workflow_verification.json`. It does not reuse previous successful
-summaries as proof of new execution. The pre-existing small `sgs_demo.nc` provides
-only subset coordinates; actual SGS observations are freshly prepared from CSV.
+The default input is `../MCMC_implementation/data/StancombWillsDataGridded.csv`. The pipeline checks required columns, numeric values, finite coordinates, uniqueness, rectangular coverage and 500 m spacing. It orders values by actual coordinates, preserves missing values, and reopens the NetCDF to compare values. It records bounds, shape, missing counts and SHA-256. Default outputs are `generated/stancomb_wills.nc` and `generated/stancomb_wills.validation.json`; API preparations have separate UUID folders.
 
-Each run includes downloadable `provenance.json`: exact runtime checkout revision,
-actual scientific Python source hashes, prepared NetCDF checksum, runtime CSV and
-initial-bed checksums, configuration/request hashes and installed package versions.
-Source hashes describe actual files even when a checkout contains local changes;
-clean/dirty git status is explicitly not assessed. Execution records contain
-start/end timestamps, return code, status, and failure reason where applicable.
-Status updates use a same-directory temporary file and replacement to avoid
-partial JSON reads. Unit tests cover nonzero exits, timeout termination, missing
-summaries, missing artifacts, configuration validation and provenance serialization.
+The prepared repository CSV's source notebook derives bed from Bedmap surface minus compiled radar thickness. The export does not silently reproject, correct vertical references, interpolate gaps or replace missing observations with zero. Some scientific metadata remains provisional. NASA-only preparations record their own source and use radar cell means instead of substituting compiled bed values.
 
-### Demonstration claims
+## Execution methods and artifacts
 
-Supported and tested in the recorded workflow: preparation, configuration, SGS,
-single-chain MCMC and local Python PT launch; status retrieval and artifact downloads.
-SGS and single-chain MCMC export final-bed NetCDF and maps. PT exports coordinator
-metrics only. Short smoke runs do not establish mixing, convergence, scientific
-accuracy, performance improvement, or calibrated uncertainty. Scientific source
-metadata review, cluster SLURM execution, authentication, durable background jobs,
-and a user interface remain outside the verified prototype.
+### SGS
 
-Keep generated data out of Git. Preserve the generated verification report and
-run folders separately when handing over or presenting the work. No benchmark
-speedup claim should be based on four proposals or timings excluding setup.
+SGS execution supports up to 2,500 grid cells with at least ten nonconstant conditioning values. Parameters specify positive `radius`, `num_points`, and a variogram with `major_range`, `minor_range`, `azimuth`, `sill`, `nugget` and `vtype`. Matern additionally requires `s`. The existing package applies a normal-score transformation. The worker preserves conditioning values, repeats the seed to check determinism, and exports one realization per run. Use multiple seeds for an ensemble; example defaults are not automatic calibration.
+
+The poster's NASA-only 250 m subregion has 94 observed cell means and 2,307 simulated cells. Three seeds produce the displayed ensemble. [Settings, bounds and run IDs](evidence/nasa_resolution_comparison.json). [Native-cell figure](figures/poster_sgs_250m_native_cells.png). Display interpolation does not change the numerical grid or prove increased accuracy.
+
+### Single-chain MCMC
+
+The platform invokes Justin's existing Python CPU baseline. Full-grid preparation must match the runtime CSV's hash, coordinates and variable values; cropped or modified inputs are rejected. Initialization uses `sgs_bed.txt`, recorded by checksum. `n_iterations - 1` proposals are made per batch. The worker captures a final checkpoint for NetCDF export without changing scientific source files or acceptance logic. A short successful run demonstrates integration, not convergence or accurate reconstruction.
+
+### Local PT / replica exchange
+
+`method: "pt"` invokes the existing `run_two_replica_pt.py` launcher, with separate worker processes and exchange enabled. For example:
+
+```json
+{"n_iterations":3,"rounds":2,"temperatures":[1.0,1.01]}
+```
+
+Temperature ladders start at 1 and strictly increase, with 2 to 8 replicas. Full-grid matching is required. The demonstrated smoke run used two replicas and two exchange attempts. Downloads include exchange metrics and resolved launch configuration. This integration does not export final per-replica bed maps and does not demonstrate C++ or SLURM execution.
+
+### Run downloads
+
+Depending on method, runs contain `result.nc`, `bed.png`, `bed.pdf`, `summary.json`, `request.json`, `execution.json`, `runtime.log`, `provenance.json`, `data_basis.json`, single-chain `batch_metrics.csv`/`fingerprint.json`, or PT `round_metrics.csv`/`round_metrics.json`/`resolved_launch_config.yaml`.
+
+NetCDF stores the numerical bed grid. JSON stores labeled configuration, result and source information. Provenance records include runtime revision, actual scientific source hashes, input/initialization hashes, requests and package versions. Source hashes describe actual files; a clean Git checkout is not independently asserted. Output masks describe observations and finite input availability, not predictive confidence. Run settings and provenance are shown in the interface.
+
+## SGS evaluation and recorded results
+
+Run evaluation with the scientific API already running. These commands perform real experiments and can take time.
+
+```powershell
+python -m data_pipeline.validate_sgs --base http://127.0.0.1:8003
+python -m data_pipeline.validate_sgs_transfer
+python -m data_pipeline.validate_radar_tracks --radar-csv "C:\path\to\nasa_2018_stancomb_radar_points.csv" --base http://127.0.0.1:8003
+```
+
+- Initial internal evaluation: three selected windows, spatial block holdouts and a 500 m guard, four correlation ranges and three seeds (36 SGS executions).
+- Transfer evaluation: six additional 20 x 20 windows, frozen setting, five seeds, and excluded earlier tuning areas (60 executions). The inverse-distance baseline performed better in the pooled transfer test; improvement is not universal.
+- NASA-only evaluation: three whole trajectory IDs excluded globally, a 1 km guard, 500 m radar cell means, fixed 5 km/20 km ranges and three seeds (18 executions). No compiled bed field or MCMC initialization enters these SGS inputs.
+
+In the NASA test, 283 held-out cell averages had pooled RMSE 109.15 m for the 5 km setting, 89.94 m for the 20 km setting, and 93.83 m for IDW. The 17.6% reduction is relative to the 5 km setting. This is grouped holdout within one campaign and selected areas, not validation against a new campaign or a result about MCMC. The 250 m poster figures are separate executions and have not had an equivalent accuracy test. [Full NASA report](evidence/nasa_radar_track_validation_report.json).
+
+The NASA point CSV is an external extracted input, not bundled here. Its expected fields include trajectory IDs, projected x/y, bed, thickness and surface; the recorded report identifies the source URL and CSV checksum. NASA data were retrieved from the [Source Cooperative Bedmap collection](https://source.coop/englacial/bedmap). Simulation and holdout protocols do not constitute a general-purpose cloud ingestion service.
+
+Reports and per-run records are written under `generated/validation/`. The NASA validation runner enriches new runs' source attribution after execution, retaining short-named backups and `source_note.json`; numerical results are unchanged. Three/five-draw min-max coverage is exploratory and is not a calibrated confidence interval.
+
+## Checks
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+powershell -ExecutionPolicy Bypass -File .\scripts\verify_workflow.ps1 -RuntimeDir "C:\path\to\justin-runtime-review"
+```
+
+Unit tests check API/configuration behavior, interface assets, preprocessing, provenance, masks, validation helpers, missing artifacts, nonzero exits and timeout handling. The Docker workflow check creates new executions and verifies SGS, single-chain MCMC, PT metrics and downloads, writing `generated/workflow_verification.json`. It currently requires existing `generated/sgs_demo.nc` for known subset coordinates; that file supplies coordinates, not reused successful outputs.
+
+## Limitations and next steps
+
+- Scientific source references and units remain partly unresolved. Published RACMO time indices correspond to 2014-2016, but declared SMB units versus annual processing history require scientific review. Original source-file identity is not fully established.
+- `python scripts/audit_source_metadata.py` inspects source metadata with optional `requirements-audit.txt`; it does not silently alter scientific inputs.
+- Missing height-change values and other finite-input gaps require interpretation. Finite-coverage masks do not repair those gaps.
+- Broader independent validation, uncertainty calibration and MCMC/PT mixing/convergence diagnostics remain pending. No glacier-wide accuracy or speedup claim is made.
+- `slurm/run_runtime.sbatch` is an unverified handoff template. Actual account, partition, paths and resource settings require an authorized cluster test.
+- Execution is synchronous with a timeout. External interruption can leave a stale running record; durable job scheduling/recovery and cancellation are not implemented.
+- This is a trusted local Docker prototype. Authentication, multi-user resource scheduling and public hosting are not implemented.
+
+Generated datasets, logs and full execution folders remain ignored by Git. Selected compact figures and evidence are deliberately tracked for review; preserve larger numerical outputs separately. Existing repository GPL-3.0 licensing and upstream credit remain intact.

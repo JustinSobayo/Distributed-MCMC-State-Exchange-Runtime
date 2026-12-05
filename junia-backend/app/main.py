@@ -159,3 +159,45 @@ def download_run_artifact(experiment_id: UUID, run_id: UUID, filename: str):
         return FileResponse(path, filename=filename)
     except FileNotFoundError as exc:
         raise HTTPException(404, "Artifact not found") from exc
+
+
+# Local presentation interface; all simulation actions use the existing API.
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from data_pipeline.preprocessing import BACKEND
+import importlib.util
+import os
+import json
+
+WEB_ROOT = Path(__file__).resolve().parent / "web"
+app.mount("/platform/assets", StaticFiles(directory=WEB_ROOT), name="platform-assets")
+
+@app.get("/platform", include_in_schema=False)
+@app.get("/platform/", include_in_schema=False)
+def platform_interface():
+    return FileResponse(WEB_ROOT / "index.html", media_type="text/html")
+
+def saved_records(pattern):
+    rows = []
+    paths = sorted((BACKEND / "generated").glob(pattern), key=lambda p:p.stat().st_mtime, reverse=True)
+    for path in paths[:200]:
+        try:
+            rows.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return rows
+
+@app.get("/preparations")
+def saved_preparations():
+    return {"preparations": saved_records("preparations/*/status.json")}
+
+@app.get("/experiments")
+def saved_experiments():
+    return {"experiments": saved_records("experiments/*/configuration.json")}
+
+@app.get("/capabilities")
+def platform_capabilities():
+    runtime = Path(os.environ.get("MCMC_RUNTIME_DIR", "/runtime"))
+    ready = (runtime / "MCMC_implementation/scripts/run_single_chain_baseline.py").is_file()
+    ready = ready and all(importlib.util.find_spec(name) is not None for name in ["yaml", "gstools", "gstatsim"])
+    return {"scientific_execution": ready, "methods": ["sgs", "mcmc", "pt"] if ready else [], "scientific_metadata_status":"provisional"}
