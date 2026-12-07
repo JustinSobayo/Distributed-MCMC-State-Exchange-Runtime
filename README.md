@@ -110,12 +110,6 @@ Workers keep the large bed arrays locally. The coordinator exchanges **temperatu
 
 ---
 
-## Poster
-
-The GLY4930 final poster PDF lives here:
-
-- [`assets/poster/FINAL_POSTER.pdf`](assets/poster/FINAL_POSTER.pdf)
-
 Supporting poster figures (ladder diagnostics, cold-bed comparison, architecture panels) are in [`assets/poster/`](assets/poster/).
 
 Poster takeaway: denser temperature spacing and longer campaigns restore neighbor swap acceptance and cold-label mobility, but healthier exchange does not automatically produce a different final cold bed on the short runs shown. Mixing health and topography improvement are separate questions.
